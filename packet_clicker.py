@@ -107,12 +107,74 @@ screen = pygame.display.set_mode((W, H))
 pygame.display.set_caption("Packet Clicker")
 clock  = pygame.time.Clock()
 
+def _noc_layout():
+    """Berechnet das responsive 3-Zonen-NOC-Layout dynamisch aus (W, H).
+
+    Zonen:
+      top_rect          Obere Telemetrie-Leiste (vollbreit)
+      stage_rect        Linke/mittlere Stage (Weltkarte + Ziel + PPS + Log/Prestige)
+      map_rect          Weltkarte & zentrales Packet-Target
+      pps_rect          Live-PPS-Telemetrie-Graph (unten links)
+      log_rect          BGP-Console-Ticker (unten mitte-oben)
+      prestige_rect     Prestige-Fortschrittsmodul (unten mitte-unten)
+      right_rect        Rechtes Command-Panel (Tabs + Shop/Forschung/RFC/Stats)
+      target_center     (cx, cy) des Klick-Kerns in der Weltkarte
+      target_radius     Radius R des Klick-Kerns
+    """
+    m = 10
+    gap = 10
+    top_h = 62
+    top_rect = pygame.Rect(m, 8, W - 2 * m, top_h)
+
+    body_y = top_rect.bottom + gap
+    body_h = H - body_y - m
+
+    # Rechtes Command-Panel: mindestens 500px, max ~41% der Breite
+    right_w = max(500, min(640, int((W - 3 * m) * 0.41)))
+    stage_w = W - 3 * m - right_w
+
+    stage_rect = pygame.Rect(m, body_y, stage_w, body_h)
+    right_rect = pygame.Rect(stage_rect.right + gap, body_y, right_w, body_h)
+
+    bottom_h = max(168, min(210, int(body_h * 0.285)))
+    map_h = body_h - bottom_h - gap
+    map_rect = pygame.Rect(stage_rect.x, stage_rect.y, stage_w, map_h)
+
+    bot_y = map_rect.bottom + gap
+    pps_w = int((stage_w - gap) * 0.50)
+    log_w = stage_w - gap - pps_w
+    pps_rect = pygame.Rect(stage_rect.x, bot_y, pps_w, bottom_h)
+
+    prestige_h = 66
+    log_h = bottom_h - prestige_h - 8
+    log_rect = pygame.Rect(pps_rect.right + gap, bot_y, log_w, log_h)
+    prestige_rect = pygame.Rect(pps_rect.right + gap, log_rect.bottom + 8, log_w, prestige_h)
+
+    target_cx = map_rect.centerx
+    target_cy = map_rect.centery + 8
+    target_r = max(72, min(104, int(min(map_rect.w, map_rect.h) * 0.215)))
+
+    return {
+        "top_rect": top_rect,
+        "stage_rect": stage_rect,
+        "map_rect": map_rect,
+        "pps_rect": pps_rect,
+        "log_rect": log_rect,
+        "prestige_rect": prestige_rect,
+        "right_rect": right_rect,
+        "target_center": (target_cx, target_cy),
+        "target_radius": target_r,
+    }
+
+
 def apply_display_settings(game):
-    global W, H, screen, FPS
+    global W, H, LEFT_W, screen, FPS
     W, H = RESOLUTIONS[game.res_idx]
+    LEFT_W = _noc_layout()["right_rect"].x
     FPS = FPS_LIMITS[game.fps_idx]
     flags = pygame.FULLSCREEN if game.fullscreen else 0
     screen = pygame.display.set_mode((W, H), flags)
+    _SURF_CACHE.clear()
 
 # ── Sound-System (Procedural) ──────────────────────────────────────────
 _SR = 44100
@@ -187,28 +249,28 @@ def play_sfx(name):
 
 
 # ── Farben (Design-Tokens — Cyberpunk/Tech, Cyan + Magenta + Acid) ────
-# Hex-Werte direkt aus Packet Clicker Asset-Library.
-BG         = (  5,   6,  10)   # #05060a
-BG_TOP     = ( 11,  14,  22)   # #0b0e16 — leichte Vertikal-Variation
-BG_BOT     = (  3,   4,   8)
-PANEL      = ( 15,  19,  32)   # #0f1320
-PANEL_HL   = ( 26,  34,  56)   # #1a2238 — panelEdge auch als Highlight
-PANEL_TOP  = ( 22,  30,  52)
-PANEL_BOT  = ( 11,  15,  26)
-BORDER     = ( 26,  34,  56)   # #1a2238 panelEdge
-BORDER_A   = (  0, 229, 255)   # cyan  #00e5ff
-ACCENT_2   = (255,  43, 214)   # magenta #ff2bd6
-WHITE      = (223, 231, 245)   # ink   #dfe7f5
-DIM        = (123, 138, 176)   # inkDim #7b8ab0
-INK_MUTE   = ( 74,  88, 122)   # inkMute #4a587a
-GOLD       = (255, 176,  32)   # warn  #ffb020
-GREEN_C    = ( 57, 255,  20)   # acid  #39ff14
-RED_C      = (255,  58,  94)   # danger #ff3a5e
-ORANGE_C   = (255, 176,  32)
-CYAN_C     = (  0, 229, 255)   # cyan
-BLUE_C     = ( 91, 241, 255)   # cyan-Brightstop
-PURPLE_C   = (106,  20, 255)   # magenta-DarkStop
-RFC_COL    = (255,  43, 214)   # magenta für RFC
+# Global NOC / War-Room Telemetry Palette (Midnight Navy + Telemetry Cyan + Signal Gold)
+BG         = (  6,  10,  18)   # #060a12 Deep Midnight Navy
+BG_TOP     = ( 10,  16,  28)   # #0a101c
+BG_BOT     = (  4,   7,  14)   # #04070e
+PANEL      = ( 12,  18,  32)   # #0c1220 Crisp Slate Navy
+PANEL_HL   = ( 19,  29,  50)   # #131d32 Elevated Slate
+PANEL_TOP  = ( 17,  26,  44)
+PANEL_BOT  = ( 10,  15,  26)
+BORDER     = ( 30,  46,  74)   # #1e2e4a Hairline Slate
+BORDER_A   = ( 56, 189, 248)   # #38bdf8 Telemetry Cyan
+ACCENT_2   = (251, 191,  36)   # #fbbf24 Signal Gold
+WHITE      = (232, 240, 252)   # #e8f0fc Crisp Ice White
+DIM        = (126, 146, 178)   # #7e92b2 Muted Telemetry Slate
+INK_MUTE   = ( 72,  90, 122)   # #485a7a
+GOLD       = (251, 191,  36)   # #fbbf24 Signal Gold
+GREEN_C    = ( 52, 211, 153)   # #34d399 Emerald Telemetry
+RED_C      = (244,  63,  94)   # #f43f5e Alert Crimson
+ORANGE_C   = (251, 146,  60)   # #fb923c Amber Alert
+CYAN_C     = ( 56, 189, 248)   # #38bdf8 Telemetry Cyan
+BLUE_C     = ( 96, 165, 250)   # #60a5fa Link Blue
+PURPLE_C   = (167, 139, 250)   # #a78bfa Quantum Violet
+RFC_COL    = (192, 132, 252)   # #c084fc RFC Lilac
 SHADOW     = (  0,   0,   0)
 
 # ── Fonts (JetBrains Mono / Space Grotesk wenn verfügbar) ─────────────
@@ -693,7 +755,9 @@ def _ff_colors():
     return {"A": CYAN_C, "B": GREEN_C, "C": ORANGE_C}
 
 def _hs_wire_coords():
-    return HS_WIRE_MARGIN, LEFT_W - HS_WIRE_MARGIN, HS_WIRE_Y
+    mr = _noc_layout()["map_rect"]
+    margin = max(68, int(mr.w * 0.14))
+    return mr.x + margin, mr.right - margin, mr.y + 44
 
 # ── Hilfsfunktionen ───────────────────────────────────────────────────
 
@@ -974,6 +1038,8 @@ class MenuBackground:
 
     def draw(self, surf):
         surf.blit(gradient_v(W, H, BG_TOP, BG_BOT), (0, 0))
+        wmap = _noc_world_map_surf(W, H)
+        surf.blit(wmap, (0, 0))
         overlay = pygame.Surface((W, H), pygame.SRCALPHA)
         for i, n1 in enumerate(self.nodes):
             for n2 in self.nodes[i+1:]:
@@ -1103,6 +1169,20 @@ class Game:
         self.offline_gain   = 0.0
         self.offline_rfc    = 0.0
         self.offline_secs   = 0
+
+        # Global NOC UI/Telemetry State (rein runtime, nicht save-relevant)
+        self.buy_mode           = 1        # 1 | 10 | 100 | "max"
+        self.shop_scroll_target = 0.0
+        self.stats_scroll       = 0
+        self.pps_history        = [0.0] * 48
+        self.click_history      = [0.0] * 48
+        self.pps_peak           = 0.0
+        self._pps_sample_acc    = 0.0
+        self._click_burst_acc   = 0.0
+        self._ambient_log_timer = 4500.0
+        self.noc_logs           = []
+        self.add_log(f"NOC-01 ONLINE // AS{64512 + self.prestige} BGP READY", GREEN_C)
+        self.add_log("GLOBAL TELEMETRY LINK ESTABLISHED", CYAN_C)
 
         # RFC-Shop: wiederholbare Upgrades (id -> Stufe), ueberlebt Prestige
         self.rfc_upgrades   = {}
@@ -1257,6 +1337,14 @@ class Game:
         r = next(r for r in RESEARCH if r["id"] == rid)
         return all(p in self.research_done for p in r["prereqs"])
 
+    # ── NOC Console-Log ───────────────────────────────────────────────
+    def add_log(self, msg: str, col=DIM):
+        """Fügt eine zeitgestempelte Telemetrie-Zeile zum BGP-Console-Ticker hinzu."""
+        ts = time.strftime("%H:%M:%S")
+        self.noc_logs.append((f"[{ts}] {msg}", col))
+        if len(self.noc_logs) > 6:
+            self.noc_logs = self.noc_logs[-6:]
+
     # ── Aktionen ─────────────────────────────────────────────────────
     def click(self, mx, my):
         earned = self.click_power
@@ -1264,9 +1352,8 @@ class Game:
         self.packets       += earned
         self.total_packets += earned
         self.click_pulse    = 1.0
+        self._click_burst_acc += earned
         # Shockwave bei jedem Klick: läuft 600ms vom Kreis nach außen.
-        # Liste wird gecappt, sonst sammeln sich bei Click-Spam zu viele große
-        # SRCALPHA-Surfaces pro Frame an → Performance/Crash.
         buff_active = self.click_buff_remaining > 0
         sw_col = GOLD if buff_active else BORDER_A
         self.click_shockwaves.append({"age": 0, "ttl": 620, "col": sw_col})
@@ -1275,7 +1362,7 @@ class Game:
         if len(self.click_shockwaves) > 8:
             self.click_shockwaves = self.click_shockwaves[-8:]
         play_sfx('click')
-        col = GOLD if (self.event and self.event.get("clk_m",1)>1) else GREEN_C
+        col = GOLD if (self.event and self.event.get("clk_m",1)>1) else CYAN_C
         self.floats.append(FloatingText(mx, my, f"+{fmt(earned)}", col))
         owned_list = [u for u in UPGRADES if self.owned.get(u["id"],0)>0]
         if owned_list:
@@ -1283,7 +1370,8 @@ class Game:
             idx = UPGRADES.index(tgt)
             ty  = self._shop_y(idx)
             if ty > 0:
-                self.net_packets.append(NetPacket(mx, my, LEFT_W+30, ty+20, tgt["col"]))
+                rx = _noc_layout()["right_rect"].x + 24
+                self.net_packets.append(NetPacket(mx, my, rx, ty+24, tgt["col"]))
 
     # ── TCP-Handshake ────────────────────────────────────────────────
     def _hs_packet_pos(self, now):
@@ -1344,8 +1432,9 @@ class Game:
         return True
 
     def _handshake_fail(self):
-        cx, cy = LEFT_W // 2, 335
-        self.floats.append(FloatingText(cx, cy - 150, "RST — Connection Reset", RED_C))
+        cx, cy = _noc_layout()["target_center"]
+        self.floats.append(FloatingText(cx, cy - 110, "RST — Connection Reset", RED_C))
+        self.add_log("TCP HANDSHAKE RST // TIMEOUT", RED_C)
         self.hs_state = None
         self.hs_combo = 0
         self.hs_perfects = 0
@@ -1356,7 +1445,7 @@ class Game:
         self.hs_combo += 1
         self.hs_success += 1
         self.best_combo = max(self.best_combo, self.hs_combo)
-        cx, cy = LEFT_W // 2, 335
+        cx, cy = _noc_layout()["target_center"]
         base   = max(float(HS_BONUS_MIN), self.pps * HS_BONUS_SECS)
         # Combo (sequenzuebergreifend) + Perfect-Bonus (innerhalb dieser Sequenz)
         mult   = min(HS_COMBO_CAP, 1.0 + HS_COMBO_STEP * (self.hs_combo - 1))
@@ -1366,12 +1455,13 @@ class Game:
         self.packets       += bonus
         self.total_packets += bonus
         tag = "  3x PERFECT" if self.hs_perfects == 3 else (f"  x{self.hs_combo} COMBO" if self.hs_combo > 1 else "")
-        self.floats.append(FloatingText(cx, cy - 150, f"ESTABLISHED!{tag}", GOLD))
+        self.floats.append(FloatingText(cx, cy - 110, f"ESTABLISHED!{tag}", GOLD))
         self.floats.append(FloatingText(mx, my - 30, f"+{fmt(bonus)}", GOLD))
+        self.add_log(f"TCP ESTABLISHED (+{fmt(bonus)} PKT){tag}", GOLD)
         if self.hs_perfects == 3:
             now = pygame.time.get_ticks()
             self.click_buff_until = max(self.click_buff_until, now + HS_PERFECT_BUFF_MS)
-            self.floats.append(FloatingText(cx, cy - 128,
+            self.floats.append(FloatingText(cx, cy - 88,
                                             f"x{HS_PERFECT_BUFF_MULT:.0f} KLICK · {HS_PERFECT_BUFF_MS//1000}s",
                                             GOLD))
         play_sfx('prestige')
@@ -1915,10 +2005,59 @@ class Game:
         self.owned[uid] = self.owned.get(uid,0) + 1
         self._invalidate_fx()
         play_sfx('buy')
+        u = next((x for x in UPGRADES if x["id"] == uid), None)
+        if u:
+            self.add_log(f"DEPLOYED {u['abbr']} Lv{self.owned[uid]} (+{fmt(u['pps'])}/s)", u["col"])
         # Erstkauf einer Firewall schaltet RFC-Forschung frei
         if uid == "firewall" and not self.rfc_unlocked:
             self.rfc_unlocked   = True
             self.show_rfc_intro = True
+            self.add_log("RFC-FORSCHUNG FREIGESCHALTET", RFC_COL)
+            play_sfx('research')
+            self.save()
+        return True
+
+    def bulk_upgrade_info(self, uid, mode=None):
+        """Berechnet (anzahl, gesamtpreis) für den aktuellen Bulk-Buy-Modus (1/10/100/'max')."""
+        if mode is None:
+            mode = self.buy_mode
+        u = next(u for u in UPGRADES if u["id"] == uid)
+        owned = self.owned.get(uid, 0)
+        base = u["base_price"]
+        if mode == "max":
+            total = 0
+            cnt = 0
+            while cnt < 500:
+                nxt = int(base * (1.20 ** (owned + cnt)))
+                if total + nxt > self.packets:
+                    break
+                total += nxt
+                cnt += 1
+            if cnt == 0:
+                return 1, int(base * (1.20 ** owned))
+            return cnt, total
+        n = int(mode)
+        total = sum(int(base * (1.20 ** (owned + k))) for k in range(n))
+        return n, total
+
+    def buy_upgrade_bulk(self, uid, mode=None):
+        """Kauft 1, 10, 100 oder MAX Einheiten eines Upgrades atomar."""
+        cnt, total = self.bulk_upgrade_info(uid, mode)
+        if cnt <= 0 or self.packets < total:
+            return False
+        if cnt == 1:
+            return self.buy_upgrade(uid)
+        self.packets -= total
+        self.owned[uid] = self.owned.get(uid, 0) + cnt
+        self._invalidate_fx()
+        play_sfx('buy')
+        u = next((x for x in UPGRADES if x["id"] == uid), None)
+        if u:
+            self.add_log(f"BULK DEPLOY {u['abbr']} x{cnt} (Lv{self.owned[uid]})", u["col"])
+        if uid == "firewall" and not self.rfc_unlocked:
+            self.rfc_unlocked   = True
+            self.show_rfc_intro = True
+            self.add_log("RFC-FORSCHUNG FREIGESCHALTET", RFC_COL)
             play_sfx('research')
             self.save()
         return True
@@ -1930,8 +2069,10 @@ class Game:
         self.research_done.add(rid)
         self._invalidate_fx()
         play_sfx('research')
-        self.floats.append(FloatingText(LEFT_W + (W-LEFT_W)//2, H//2,
+        rr = _noc_layout()["right_rect"]
+        self.floats.append(FloatingText(rr.centerx, H//2,
                                         f"Erforscht: {r['name']}", RFC_COL))
+        self.add_log(f"RFC COMPLETE: {r['name'].upper()}", RFC_COL)
         return True
 
     # ── RFC-Shop (wiederholbare Upgrades) ────────────────────────────
@@ -1948,6 +2089,9 @@ class Game:
         self.rfc_upgrades[uid] = self.rfc_upgrades.get(uid, 0) + 1
         self._invalidate_fx()
         play_sfx('buy')
+        item = next((s for s in RFC_SHOP if s["id"] == uid), None)
+        if item:
+            self.add_log(f"RFC-SHOP: {item['name']} Lv{self.rfc_upgrades[uid]}", item["col"])
         return True
 
     def do_prestige(self):
@@ -1971,6 +2115,7 @@ class Game:
         # Challenges muessen nach Prestige nicht wiederholt werden.
         self.confirm_prestige = False
         self._invalidate_fx()
+        self.add_log(f"BGP ASCENSION -> AS{64512 + self.prestige} (x{fmt(self.prestige_mult)})", GOLD)
         play_sfx('prestige')
         self.save()
 
@@ -1998,6 +2143,7 @@ class Game:
             else:
                 play_sfx('event_pos')
             self.event_until = now + dur * 1000
+            self.add_log(f"EVENT: {ev['name'].upper()}", ev.get("col", GOLD))
         else:
             play_sfx('click')
         self.event_choice = None
@@ -2035,6 +2181,40 @@ class Game:
         for p in self.net_packets: p.update()
         for p in self.ddos_packets: p.update()
 
+        # Smooth-Scrolling im Shop
+        diff = self.shop_scroll_target - self.shop_scroll
+        if abs(diff) > 0.5:
+            self.shop_scroll += diff * min(1.0, dt * 0.018)
+        else:
+            self.shop_scroll = self.shop_scroll_target
+
+        # Live-PPS-Telemetrie (alle 450 ms ein Sample für den Oszilloskop-Graph)
+        self._pps_sample_acc += dt
+        if self._pps_sample_acc >= 450.0:
+            secs = self._pps_sample_acc / 1000.0
+            self._pps_sample_acc = 0.0
+            cur_pps = max(0.0, self.pps)
+            clk_rate = self._click_burst_acc / max(0.1, secs)
+            self._click_burst_acc = 0.0
+            total_rate = cur_pps + clk_rate
+            self.pps_peak = max(self.pps_peak, total_rate)
+            self.pps_history.append(cur_pps)
+            self.click_history.append(total_rate)
+            if len(self.pps_history) > 48:
+                self.pps_history = self.pps_history[-48:]
+                self.click_history = self.click_history[-48:]
+
+        # Periodischer Ambient-BGP-Heartbeat im Console-Ticker
+        self._ambient_log_timer -= dt
+        if self._ambient_log_timer <= 0:
+            self._ambient_log_timer = random.uniform(7000.0, 13000.0)
+            asn = 64512 + self.prestige
+            peer = random.choice(["DE-CIX", "LINX", "AMS-IX", "EQIX-ASH", "JPNAP", "SGIX"])
+            if self.pps > 0:
+                self.add_log(f"BGP KEEPALIVE: AS{asn} <-> {peer} // +{fmt(self.pps)}/s", DIM)
+            else:
+                self.add_log(f"BGP LISTEN: AS{asn} <-> {peer} // IDLE", INK_MUTE)
+
         if self.event and self.event.get("id") == "ddos":
             self.ddos_spawn_timer -= dt
             if self.ddos_spawn_timer <= 0:
@@ -2042,6 +2222,7 @@ class Game:
                 self.ddos_spawn_timer = random.uniform(300, 800)
 
         if self.event and now > self.event_until:
+            self.add_log(f"EVENT CLEARED: {self.event['name'].upper()}", GREEN_C)
             self.event = None
         self._update_handshake(now)
 
@@ -2051,6 +2232,7 @@ class Game:
             if random.random() < CHOICE_EVENT_PROB:
                 # Entscheidung praesentieren — Event erst nach Wahl aktiv
                 self.event_choice = dict(random.choice(CHOICE_EVENTS))
+                self.add_log(f"DECISION REQUIRED: {self.event_choice['name'].upper()}", GOLD)
                 play_sfx('event_pos')
             else:
                 ev = random.choice(EVENTS)
@@ -2063,6 +2245,7 @@ class Game:
                 else:
                     play_sfx('event_pos')
                 self.event_until = now + dur * 1000
+                self.add_log(f"ALERT: {ev['name'].upper()}", ev.get("col", RED_C))
 
         # Achievements pruefen + Toasts altern lassen
         self._sync_achievements()
@@ -2075,8 +2258,10 @@ class Game:
 
     # ── Shop-Y für Paket-Animation ────────────────────────────────────
     def _shop_y(self, idx):
-        y = 110 + idx * 74 - self.shop_scroll
-        return y if 110 < y < H else -1
+        rr = _noc_layout()["right_rect"]
+        shop_top = rr.y + 92
+        y = shop_top + idx * 82 - int(self.shop_scroll)
+        return y if shop_top < y < rr.bottom else -1
 
     # ── Speichern / Laden ─────────────────────────────────────────────
     def save(self):
@@ -2346,43 +2531,339 @@ def _bg_vignette(w, h):
                          (i, i, w - i*2, h - i*2), 1)
     return _cache_put(key, s)
 
+# ── Global NOC Weltkarte & Vektor-Icons ───────────────────────────────
+# Normierte Kontinent-Polygone (0..1, 0..1) für die stilisierte War-Room-Karte
+_WORLD_CONTINENTS = [
+    # Nordamerika (Alaska → Kanada → USA → Mexiko → Mittelamerika)
+    [(0.03,0.18),(0.09,0.14),(0.16,0.13),(0.24,0.15),(0.30,0.19),(0.31,0.24),
+     (0.28,0.28),(0.29,0.32),(0.26,0.36),(0.24,0.40),(0.22,0.39),(0.21,0.43),
+     (0.23,0.47),(0.20,0.48),(0.17,0.45),(0.14,0.40),(0.11,0.36),(0.09,0.29),
+     (0.06,0.24),(0.02,0.21)],
+    # Grönland
+    [(0.31,0.10),(0.37,0.08),(0.41,0.13),(0.39,0.20),(0.34,0.22),(0.31,0.17)],
+    # Südamerika
+    [(0.23,0.50),(0.27,0.50),(0.32,0.55),(0.36,0.61),(0.35,0.68),(0.31,0.75),
+     (0.28,0.84),(0.26,0.89),(0.24,0.85),(0.24,0.73),(0.22,0.64),(0.21,0.56)],
+    # Europa (Iberien → Frankreich → Mitteleuropa → Skandinavien → Italien → Balkan)
+    [(0.43,0.31),(0.45,0.27),(0.48,0.24),(0.49,0.16),(0.53,0.13),(0.57,0.15),
+     (0.58,0.21),(0.57,0.29),(0.54,0.33),(0.51,0.32),(0.50,0.35),(0.48,0.32),
+     (0.45,0.34),(0.43,0.33)],
+    # UK / Irland
+    [(0.43,0.23),(0.45,0.21),(0.46,0.26),(0.44,0.27)],
+    # Afrika
+    [(0.43,0.39),(0.48,0.37),(0.53,0.38),(0.57,0.42),(0.60,0.49),(0.62,0.54),
+     (0.59,0.63),(0.56,0.73),(0.53,0.80),(0.50,0.78),(0.48,0.67),(0.47,0.56),
+     (0.43,0.53),(0.41,0.46)],
+    # Madagaskar
+    [(0.61,0.68),(0.63,0.66),(0.62,0.74),(0.60,0.74)],
+    # Asien (Russland → Naher Osten → Indien → Südostasien → China)
+    [(0.58,0.14),(0.68,0.12),(0.80,0.14),(0.91,0.19),(0.93,0.24),(0.88,0.29),
+     (0.86,0.36),(0.83,0.42),(0.79,0.46),(0.76,0.52),(0.74,0.47),(0.71,0.46),
+     (0.68,0.53),(0.65,0.45),(0.62,0.47),(0.59,0.43),(0.57,0.36),(0.58,0.27)],
+    # Japan
+    [(0.87,0.30),(0.89,0.27),(0.90,0.33),(0.88,0.37)],
+    # Indonesien / Philippinen
+    [(0.76,0.56),(0.82,0.57),(0.86,0.60),(0.81,0.61),(0.76,0.59)],
+    # Australien
+    [(0.79,0.68),(0.84,0.65),(0.90,0.68),(0.93,0.75),(0.90,0.82),(0.84,0.83),
+     (0.79,0.79),(0.78,0.73)],
+    # Neuseeland
+    [(0.95,0.83),(0.97,0.81),(0.97,0.87),(0.95,0.88)],
+]
+
+# Globale Internet-Exchange-Knoten (IXPs) auf der Weltkarte
+_NOC_HUBS = [
+    (0.14, 0.33, "SJC", CYAN_C),     # Silicon Valley
+    (0.24, 0.34, "ASH", CYAN_C),     # Ashburn US-East
+    (0.30, 0.70, "GRU", GOLD),       # São Paulo
+    (0.45, 0.27, "LON", CYAN_C),     # London LINX
+    (0.49, 0.28, "FRA", GOLD),       # Frankfurt DE-CIX
+    (0.54, 0.74, "JNB", BLUE_C),     # Johannesburg
+    (0.68, 0.48, "BOM", CYAN_C),     # Mumbai
+    (0.77, 0.56, "SIN", GOLD),       # Singapore
+    (0.87, 0.34, "TYO", CYAN_C),     # Tokyo
+    (0.89, 0.79, "SYD", BLUE_C),     # Sydney
+]
+
+# Unterseekabel-Verbindungen (Index-Paare in _NOC_HUBS)
+_NOC_CABLES = [
+    (0, 1, -24, CYAN_C),   # US Transcontinental
+    (1, 3, -44, CYAN_C),   # Transatlantic North
+    (1, 4, -52, GOLD),     # Transatlantic Express
+    (1, 2, -26, CYAN_C),   # Americas South
+    (2, 4, -46, GOLD),     # EllaLink Europe-LatAm
+    (3, 4, -10, CYAN_C),   # Channel Fiber
+    (4, 6, -34, GOLD),     # Europe-India
+    (4, 8, -72, CYAN_C),   # Eurasia Express
+    (6, 7, -18, CYAN_C),   # India-Singapore
+    (7, 8, -28, GOLD),     # Asia-Pacific
+    (7, 9, -22, CYAN_C),   # SEA-AUS
+    (4, 5, -24, BLUE_C),   # Europe-Africa
+    (0, 8, -42, CYAN_C),   # Trans-Pacific (arc across top)
+]
+
+def _noc_world_map_surf(w, h):
+    """Rendert die stilisierte Global-NOC-Weltkarte einmalig in den Cache."""
+    key = ("noc_world_map", w, h)
+    if key in _SURF_CACHE:
+        return _SURF_CACHE[key]
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+
+    # Subtle Lat/Lon Grid
+    grid_col = (24, 38, 62, 95)
+    for i in range(1, 12):
+        gx = int(w * i / 12)
+        pygame.draw.line(s, grid_col, (gx, 0), (gx, h), 1)
+    for j in range(1, 7):
+        gy = int(h * j / 7)
+        pygame.draw.line(s, grid_col, (0, gy), (w, gy), 1)
+
+    # Kontinente: dunkler Slate-Fill + leuchtende Küstenlinie
+    land_fill = (16, 30, 52, 215)
+    land_edge = (46, 86, 132, 210)
+    for poly in _WORLD_CONTINENTS:
+        pts = [(int(px * w), int(py * h)) for px, py in poly]
+        pygame.draw.polygon(s, land_fill, pts)
+        pygame.draw.polygon(s, land_edge, pts, 1)
+
+    # Feines Dot-Muster auf der Karte für Radar-Tiefe
+    dot_col = (56, 189, 248, 28)
+    for gx in range(18, w, 24):
+        for gy in range(18, h, 24):
+            s.set_at((gx, gy), dot_col)
+
+    return _cache_put(key, s)
+
+
+def _draw_bezier_arc(surf, p0, p1, lift, col, width=1, steps=20):
+    """Zeichnet einen sanften quadratischen Bezier-Bogen (Unterseekabel)."""
+    mx = (p0[0] + p1[0]) * 0.5
+    my = (p0[1] + p1[1]) * 0.5 + lift
+    pts = []
+    for k in range(steps + 1):
+        u = k / steps
+        inv = 1.0 - u
+        x = inv * inv * p0[0] + 2 * inv * u * mx + u * u * p1[0]
+        y = inv * inv * p0[1] + 2 * inv * u * my + u * u * p1[1]
+        pts.append((int(x), int(y)))
+    if len(pts) >= 2:
+        pygame.draw.lines(surf, col, False, pts, width)
+    return mx, my
+
+
+def _bezier_pt(p0, ctrl, p1, u):
+    inv = 1.0 - u
+    return (
+        int(inv * inv * p0[0] + 2 * inv * u * ctrl[0] + u * u * p1[0]),
+        int(inv * inv * p0[1] + 2 * inv * u * ctrl[1] + u * u * p1[1]),
+    )
+
+
+def _draw_tier_icon(surf, cx, cy, uid, col):
+    """Zeichnet ein scharfes prozedurales Vektor-Hardware-Icon für jedes Upgrade-Tier."""
+    c = col
+    if uid == "hub":
+        # Stern-Topologie (Hub)
+        pygame.draw.circle(surf, c, (cx, cy), 4)
+        for k in range(6):
+            a = k * math.tau / 6
+            ex, ey = int(cx + math.cos(a) * 13), int(cy + math.sin(a) * 13)
+            pygame.draw.line(surf, c, (cx, cy), (ex, ey), 1)
+            pygame.draw.circle(surf, c, (ex, ey), 2)
+    elif uid == "switch":
+        # 1U-Switch-Gehäuse mit Ports
+        pygame.draw.rect(surf, c, (cx - 14, cy - 8, 28, 16), 1, border_radius=3)
+        for i in range(4):
+            pygame.draw.rect(surf, c, (cx - 10 + i * 6, cy - 2, 4, 5))
+        pygame.draw.circle(surf, GREEN_C, (cx + 10, cy - 5), 1)
+    elif uid == "router":
+        # Router mit zwei Antennen
+        pygame.draw.rect(surf, c, (cx - 13, cy + 1, 26, 10), 1, border_radius=3)
+        pygame.draw.line(surf, c, (cx - 7, cy + 1), (cx - 10, cy - 11), 2)
+        pygame.draw.line(surf, c, (cx + 7, cy + 1), (cx + 10, cy - 11), 2)
+        pygame.draw.circle(surf, c, (cx - 10, cy - 11), 2)
+        pygame.draw.circle(surf, c, (cx + 10, cy - 11), 2)
+        pygame.draw.line(surf, c, (cx - 6, cy + 6), (cx + 6, cy + 6), 1)
+    elif uid == "firewall":
+        # Schutzschild
+        pts = [(cx, cy - 13), (cx + 11, cy - 8), (cx + 9, cy + 5), (cx, cy + 13), (cx - 9, cy + 5), (cx - 11, cy - 8)]
+        pygame.draw.polygon(surf, c, pts, 2)
+        pygame.draw.line(surf, c, (cx, cy - 7), (cx, cy + 7), 1)
+        pygame.draw.line(surf, c, (cx - 6, cy), (cx + 6, cy), 1)
+    elif uid == "dns":
+        # Globus mit Meridianen
+        pygame.draw.circle(surf, c, (cx, cy), 12, 1)
+        pygame.draw.ellipse(surf, c, (cx - 6, cy - 12, 12, 24), 1)
+        pygame.draw.line(surf, c, (cx - 12, cy), (cx + 12, cy), 1)
+    elif uid == "loadbal":
+        # Verzweigte Traffic-Pfeile
+        pygame.draw.line(surf, c, (cx - 13, cy), (cx - 2, cy), 2)
+        pygame.draw.line(surf, c, (cx - 2, cy), (cx + 10, cy - 9), 2)
+        pygame.draw.line(surf, c, (cx - 2, cy), (cx + 10, cy), 2)
+        pygame.draw.line(surf, c, (cx - 2, cy), (cx + 10, cy + 9), 2)
+        for dy in (-9, 0, 9):
+            pygame.draw.circle(surf, c, (cx + 11, cy + dy), 2)
+    elif uid in ("cdn", "cloud"):
+        # Hex-Mesh / Edge-Node
+        pts = [(cx + int(math.cos(k * math.tau / 6) * 12), cy + int(math.sin(k * math.tau / 6) * 12)) for k in range(6)]
+        pygame.draw.polygon(surf, c, pts, 1)
+        pygame.draw.circle(surf, c, (cx, cy), 4, 1)
+        for px, py in pts[::2]:
+            pygame.draw.line(surf, c, (cx, cy), (px, py), 1)
+    elif uid in ("fiber", "subsea"):
+        # Geschwungene Glasfaser-Stränge
+        for off in (-5, 0, 5):
+            pygame.draw.line(surf, c, (cx - 12, cy + off + 4), (cx + 12, cy + off - 4), 2)
+        pygame.draw.circle(surf, WHITE, (cx + 12, cy - 4), 2)
+    elif uid == "satellite":
+        # Satellit mit Solar-Panels
+        pygame.draw.rect(surf, c, (cx - 4, cy - 4, 8, 8), 1)
+        pygame.draw.rect(surf, c, (cx - 14, cy - 3, 8, 6), 1)
+        pygame.draw.rect(surf, c, (cx + 6, cy - 3, 8, 6), 1)
+        pygame.draw.arc(surf, c, (cx - 10, cy + 4, 20, 12), math.pi * 0.15, math.pi * 0.85, 1)
+    elif uid == "quantum":
+        # Quanten-Atom-Orbits
+        pygame.draw.circle(surf, c, (cx, cy), 3)
+        pygame.draw.ellipse(surf, c, (cx - 13, cy - 5, 26, 10), 1)
+        pygame.draw.ellipse(surf, c, (cx - 5, cy - 13, 10, 26), 1)
+    else:
+        # Server-Rack / Core-Backbone (asn, ixp, tier1, datacenter, etc.)
+        pygame.draw.rect(surf, c, (cx - 11, cy - 12, 22, 24), 1, border_radius=3)
+        for dy in (-6, 0, 6):
+            pygame.draw.line(surf, c, (cx - 7, cy + dy), (cx + 3, cy + dy), 1)
+            pygame.draw.circle(surf, c, (cx + 7, cy + dy), 1)
+
+
+def _top_bar_btn_rects():
+    """Gibt die Klick-Rects für [MUS], [SFX], [MENU] in der Top-Telemetrie-Leiste zurück."""
+    tr = _noc_layout()["top_rect"]
+    bh = 28
+    by = tr.centery - bh // 2
+    menu_r = pygame.Rect(tr.right - 66, by, 56, bh)
+    sfx_r  = pygame.Rect(menu_r.x - 48, by, 42, bh)
+    mus_r  = pygame.Rect(sfx_r.x - 48, by, 42, bh)
+    return mus_r, sfx_r, menu_r
+
+
+def top_bar_click(game: Game, mx, my) -> bool:
+    """Verarbeitet Klicks auf die Quick-Buttons in der oberen Telemetrie-Leiste."""
+    mus_r, sfx_r, menu_r = _top_bar_btn_rects()
+    if mus_r.collidepoint(mx, my):
+        game.music_muted = not game.music_muted
+        set_bgm_muted(game.music_muted)
+        game.save()
+        play_sfx("click")
+        return True
+    if sfx_r.collidepoint(mx, my):
+        game.sfx_muted = not game.sfx_muted
+        game.save()
+        play_sfx("click")
+        return True
+    if menu_r.collidepoint(mx, my):
+        game.state = "menu"
+        play_sfx("click")
+        return True
+    return False
+
+
+def draw_top_bar(game: Game):
+    """Zeichnet die vollbreite Global-NOC-Telemetrie-Leiste am oberen Rand."""
+    tr = _noc_layout()["top_rect"]
+    mx, my = pygame.mouse.get_pos()
+
+    draw_rect_border(screen, BORDER, tr, fill=PANEL, radius=8, shadow=False, highlight=True)
+    # Feine obere Cyan-Akzentlinie
+    pygame.draw.line(screen, (*BORDER_A, 120), (tr.x + 12, tr.y + 1), (tr.right - 12, tr.y + 1), 1)
+
+    # ── Links: Logo + Titel + AS-Nummer ──────────────────────────────
+    lx = tr.x + 22
+    ly = tr.centery
+    # Vektor-Paket-Icon
+    pts = [(lx, ly - 11), (lx + 11, ly - 5), (lx + 11, ly + 6), (lx, ly + 12), (lx - 11, ly + 6), (lx - 11, ly - 5)]
+    pygame.draw.polygon(screen, _shade(BORDER_A, 0.25), pts)
+    pygame.draw.polygon(screen, BORDER_A, pts, 1)
+    pygame.draw.line(screen, BORDER_A, (lx - 11, ly - 5), (lx, ly + 1), 1)
+    pygame.draw.line(screen, BORDER_A, (lx + 11, ly - 5), (lx, ly + 1), 1)
+    pygame.draw.line(screen, BORDER_A, (lx, ly + 1), (lx, ly + 12), 1)
+
+    asn = 64512 + game.prestige
+    text(screen, font_med, f"PACKET CLICKER // AS{asn}", WHITE, tr.x + 42, tr.y + 10)
+    text(screen, font_tiny, f"SYS // NOC-01  ·  IPv6  ·  BGP  ·  x{fmt(game.prestige_mult)}",
+         DIM, tr.x + 42, tr.y + 36)
+
+    # Vertikaler Divider 1
+    d1_x = tr.x + 296
+    pygame.draw.line(screen, BORDER, (d1_x, tr.y + 10), (d1_x, tr.bottom - 10), 1)
+
+    # ── Mitte-Links: Pakete + PPS + Click + RFC ──────────────────────
+    val_str = f"{fmt(int(game.packets))} PKT"
+    text(screen, font_big, val_str, CYAN_C, d1_x + 16, tr.y + 8)
+    pps_col = GREEN_C if (game.event is None or not game.event.get("negative")) else RED_C
+    rate_str = f"+{fmt(game.pps)}/s   +{fmt(game.click_power)}/CLK"
+    text(screen, font_tiny, rate_str, pps_col, d1_x + 16, tr.y + 40)
+
+    # RFC-Pill-Badge (sobald freigeschaltet)
+    rfc_x = d1_x + 240
+    if game.rfc_unlocked:
+        rfc_box = pygame.Rect(rfc_x, tr.y + 12, 134, 38)
+        draw_rect_border(screen, _mix(BORDER, RFC_COL, 0.55), rfc_box,
+                         fill=(22, 18, 38), radius=6, shadow=False, highlight=False)
+        text(screen, font_small, f"RFC {game.rfc_points:.1f}", RFC_COL, rfc_box.x + 10, rfc_box.y + 4)
+        text(screen, font_tiny, f"+{game.rfc_rate:.2f}/s", DIM, rfc_box.x + 10, rfc_box.y + 21)
+        ev_left = rfc_box.right + 14
+    else:
+        ev_left = rfc_x
+
+    # ── Mitte-Rechts: Aktives Event-Banner oder Nominal-Status ───────
+    mus_r, sfx_r, menu_r = _top_bar_btn_rects()
+    ev_right = mus_r.x - 14
+    ev_w = max(160, ev_right - ev_left)
+    ev_rect = pygame.Rect(ev_left, tr.y + 10, ev_w, tr.h - 20)
+
+    if game.event:
+        now = pygame.time.get_ticks()
+        left = max(0, game.event_until - now)
+        dur = game.event.get("dur", 10) * 1000
+        ratio = left / dur if dur > 0 else 0
+        ecol = game.event["col"]
+        pulse = 0.5 + 0.5 * math.sin(now / 180.0)
+        bcol = _mix(ecol, WHITE, 0.2 * pulse)
+        efill = _shade(ecol, 0.16)
+        draw_rect_border(screen, bcol, ev_rect, fill=efill, radius=6, shadow=False, highlight=False)
+        prefix = "ALERT: " if game.event.get("negative") else "BOOST: "
+        text(screen, font_small, f"{prefix}{game.event['name']}", ecol, ev_rect.x + 10, ev_rect.y + 4)
+        text(screen, font_tiny, f"{left / 1000:.1f}s", WHITE, ev_rect.right - 10, ev_rect.y + 5, "topright")
+        # Countdown-Bar am unteren Rand des Banners
+        bar_w = ev_rect.w - 20
+        bar_y = ev_rect.bottom - 9
+        pygame.draw.rect(screen, _shade(ecol, 0.3), (ev_rect.x + 10, bar_y, bar_w, 4), border_radius=2)
+        if ratio > 0:
+            pygame.draw.rect(screen, ecol, (ev_rect.x + 10, bar_y, int(bar_w * ratio), 4), border_radius=2)
+    else:
+        draw_rect_border(screen, BORDER, ev_rect, fill=(9, 15, 27), radius=6, shadow=False, highlight=False)
+        # Grüner Puls-Punkt
+        pygame.draw.circle(screen, GREEN_C, (ev_rect.x + 14, ev_rect.centery), 4)
+        text(screen, font_tiny, "NETWORK NOMINAL // ALL BGP SESSIONS UP",
+             DIM, ev_rect.x + 26, ev_rect.centery, "midleft")
+
+    # ── Rechts: Quick-Buttons [MUS] [SFX] [MENU] ─────────────────────
+    for rect, label, active_col, muted in [
+        (mus_r, "MUS", BORDER_A, game.music_muted),
+        (sfx_r, "SFX", BORDER_A, game.sfx_muted),
+        (menu_r, "MENU", WHITE, False),
+    ]:
+        hov = rect.collidepoint(mx, my)
+        bc = WHITE if hov else (RED_C if muted else BORDER)
+        fc = PANEL_HL if hov else (PANEL if not muted else (34, 14, 22))
+        tc = WHITE if hov else (RED_C if muted else active_col)
+        draw_rect_border(screen, bc, rect, fill=fc, radius=5, shadow=False, highlight=False)
+        text(screen, font_tiny, label, tc, rect.centerx, rect.centery, "center")
+
+
 def draw_background(game: Game):
-    """Zeichnet den statischen Spielfeld-Hintergrund (Basis-Ton, Punkt-/Linien-
-    Raster, Scanlines, Horizont-Glow, Vignette). Gecachte Layer aus _bg_*."""
-    # Flat-Base aus Design-bg statt Gradient (Cyberpunk wirkt mit ruhigem Hintergrund)
-    screen.fill(BG)
-
-    # Horizon-Glow (Magenta→Cyan)
-    screen.blit(_bg_horizon_glow(W, H), (0, 0))
-
-    # 24px Liniengrid + 8px Sub-Grid (gecacht)
-    screen.blit(_bg_line_grid(W, H), (0, 0))
-
-    # Animiertes Scan-Light bei mehr Researches
-    res_count = len(game.research_done)
-    if res_count >= 4:
-        t = (pygame.time.get_ticks() / 14000.0) % 1.0
-        scan_x = int(-200 + t * (W + 400))
-        scan = pygame.Surface((220, H), pygame.SRCALPHA)
-        for i in range(220):
-            a = int(10 * math.sin(math.pi * i / 220))
-            pygame.draw.line(scan, (*BORDER_A, a), (i, 0), (i, H))
-        screen.blit(scan, (scan_x, 0))
-
-    # CRT-Scanlines (sehr leicht)
-    screen.blit(_bg_scanlines(W, H), (0, 0))
-
-    # Vignette
+    """Zeichnet den ruhigen Global-NOC-War-Room-Hintergrund."""
+    screen.blit(gradient_v(W, H, BG_TOP, BG_BOT), (0, 0))
     screen.blit(_bg_vignette(W, H), (0, 0))
-
-    # Trennlinie zwischen den Panels — dünn, mit Cyan-Glow
-    sep = pygame.Surface((16, H), pygame.SRCALPHA)
-    for i in range(8):
-        a = int(28 * (1 - i/8) ** 1.3)
-        pygame.draw.line(sep, (*BORDER_A, a), (8 - i, 0), (8 - i, H))
-        pygame.draw.line(sep, (*BORDER_A, a), (8 + i, 0), (8 + i, H))
-    pygame.draw.line(sep, (*BORDER_A, 200), (8, 0), (8, H), 1)
-    screen.blit(sep, (LEFT_W - 8, 0))
 
 
 def _draw_corner_brackets(surf, rect, col, length=14, thickness=2):
@@ -2419,233 +2900,272 @@ def _draw_outlined_text(surf, font, txt, x, y, stroke_col, anchor="midtop"):
             pass
     return rect
 
+def _draw_pps_panel(game: Game, rect: pygame.Rect):
+    """Zeichnet das Echtzeit-PPS-Oszilloskop (Dual-Trace: Cyan PPS + Gold Click-Burst)."""
+    draw_rect_border(screen, BORDER, rect, fill=PANEL, radius=8, shadow=False, highlight=True)
+    text(screen, font_tiny, "PPS // REAL-TIME PACKETS PER SECOND", DIM, rect.x + 12, rect.y + 8)
+    text(screen, font_tiny, f"PEAK: {fmt(game.pps_peak)}/s", CYAN_C, rect.right - 12, rect.y + 8, "topright")
+
+    plot = pygame.Rect(rect.x + 12, rect.y + 30, rect.w - 24, rect.h - 42)
+    pygame.draw.rect(screen, (7, 12, 22), plot, border_radius=5)
+    pygame.draw.rect(screen, _shade(BORDER, 0.85), plot, 1, border_radius=5)
+
+    # Horizontale Gridlines
+    for frac in (0.25, 0.50, 0.75):
+        gy = plot.y + int(plot.h * frac)
+        pygame.draw.line(screen, (20, 32, 52), (plot.x + 2, gy), (plot.right - 2, gy), 1)
+
+    hist = game.pps_history
+    chist = game.click_history
+    max_val = max(10.0, max(chist) if chist else 10.0, max(hist) if hist else 10.0, game.pps) * 1.15
+    n = len(hist)
+    if n >= 2:
+        step_x = (plot.w - 8) / (n - 1)
+        pts_pps = []
+        pts_clk = []
+        for i in range(n):
+            px = plot.x + 4 + i * step_x
+            py_p = plot.bottom - 4 - (hist[i] / max_val) * (plot.h - 10)
+            py_c = plot.bottom - 4 - (chist[i] / max_val) * (plot.h - 10)
+            pts_pps.append((int(px), int(py_p)))
+            pts_clk.append((int(px), int(py_c)))
+
+        # Transluzente Cyan-Fläche unter dem PPS-Graph
+        area_surf = pygame.Surface((plot.w, plot.h), pygame.SRCALPHA)
+        rel_pts = [(x - plot.x, y - plot.y) for x, y in pts_pps]
+        poly = [(rel_pts[0][0], plot.h - 3)] + rel_pts + [(rel_pts[-1][0], plot.h - 3)]
+        pygame.draw.polygon(area_surf, (*CYAN_C, 36), poly)
+        screen.blit(area_surf, plot.topleft)
+
+        # Gold-Trace (Total inkl. Click-Bursts) + Cyan-Trace (Steady PPS)
+        pygame.draw.lines(screen, GOLD, False, pts_clk, 1)
+        pygame.draw.lines(screen, CYAN_C, False, pts_pps, 2)
+        # Aktueller Endpunkt-Glow
+        pygame.draw.circle(screen, WHITE, pts_pps[-1], 3)
+
+    # Y-Achsen-Skala rechts oben im Plot
+    text(screen, font_tiny, fmt(max_val), INK_MUTE, plot.right - 6, plot.y + 3, "topright")
+
+
+def _draw_log_and_prestige(game: Game, log_rect: pygame.Rect, prestige_rect: pygame.Rect):
+    """Zeichnet den BGP-Terminal-Ticker und das Prestige-Fortschrittsmodul."""
+    # ── BGP Terminal Log ──────────────────────────────────────────────
+    draw_rect_border(screen, BORDER, log_rect, fill=PANEL, radius=8, shadow=False, highlight=True)
+    text(screen, font_tiny, "BGP TERMINAL LOG // CONSOLE TICKER", DIM, log_rect.x + 12, log_rect.y + 7)
+
+    inset = pygame.Rect(log_rect.x + 8, log_rect.y + 26, log_rect.w - 16, log_rect.h - 34)
+    pygame.draw.rect(screen, (7, 17, 16), inset, border_radius=5)
+    pygame.draw.rect(screen, (24, 58, 52), inset, 1, border_radius=5)
+
+    screen.set_clip(inset)
+    max_lines = max(2, inset.h // 16)
+    visible_logs = game.noc_logs[-max_lines:]
+    ly = inset.y + 5
+    for msg, col in visible_logs:
+        text(screen, font_tiny, msg, col, inset.x + 8, ly)
+        ly += 16
+    screen.set_clip(None)
+
+    # ── Prestige Bar ──────────────────────────────────────────────────
+    mx, my = pygame.mouse.get_pos()
+    can = game.total_packets >= 1_000_000_000
+    ratio = min(1.0, game.total_packets / 1_000_000_000)
+    hov = prestige_rect.collidepoint(mx, my)
+
+    if can:
+        pt = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 260.0)
+        draw_glow_border(screen, GOLD, prestige_rect, radius=8, intensity=int(45 + 55 * pt))
+    bcol = RED_C if game.confirm_prestige else (GOLD if can else (BORDER_A if hov else BORDER))
+    fill = (42, 16, 22) if game.confirm_prestige else ((38, 30, 14) if can else PANEL)
+    draw_rect_border(screen, bcol, prestige_rect, fill=fill, radius=8, shadow=False, highlight=True)
+
+    asn_cur = 64512 + game.prestige
+    asn_nxt = asn_cur + 1
+    if game.confirm_prestige:
+        text(screen, font_small, "WIRKLICH RESETTEN? (NOCHMAL KLICKEN)", RED_C,
+             prestige_rect.centerx, prestige_rect.y + 12, "midtop")
+        text(screen, font_tiny, f"Forschung & RFC bleiben erhalten · Wechsel zu AS{asn_nxt}",
+             WHITE, prestige_rect.centerx, prestige_rect.y + 36, "midtop")
+    else:
+        next_mult = game.prestige_mult * 2.0 * game.fx["prestige_bonus"]
+        lbl = f"PRESTIGE // AS{asn_cur} → AS{asn_nxt}" if can else f"PRESTIGE BAR // AS{asn_cur}"
+        text(screen, font_tiny, lbl, GOLD if can else DIM, prestige_rect.x + 12, prestige_rect.y + 8)
+        pct_str = f"READY (x{fmt(next_mult)})" if can else f"{ratio * 100:.1f}%  ({fmt(game.total_packets)} / 1.00B)"
+        text(screen, font_tiny, pct_str, GOLD if can else WHITE,
+             prestige_rect.right - 12, prestige_rect.y + 8, "topright")
+
+        bar_x = prestige_rect.x + 12
+        bar_y = prestige_rect.y + 30
+        bar_w = prestige_rect.w - 24
+        bar_h = 10
+        pygame.draw.rect(screen, (18, 28, 46), (bar_x, bar_y, bar_w, bar_h), border_radius=5)
+        if ratio > 0:
+            fill_w = max(8, int(bar_w * ratio))
+            pygame.draw.rect(screen, GOLD if can else CYAN_C,
+                             (bar_x, bar_y, fill_w, bar_h), border_radius=5)
+        sub_txt = "KLICKEN FÜR NEUES AS" if can else f"Nächster Multiplikator: x{fmt(next_mult)}"
+        text(screen, font_tiny, sub_txt, GOLD if can else INK_MUTE,
+             prestige_rect.x + 12, prestige_rect.y + 45)
+
+
 def draw_left(game: Game, net: NetViz):
-    """Zeichnet die linke HUD-Spalte: Titel, Paket-/pps-/RFC-Anzeige, den großen
-    Klick-Kreis mit Effekten (Glow, Scan-Ringe, NetViz), das Handshake-Skillshot
-    und unten den Prestige-Button."""
-    # Header-Panel mit dünnem Rand + L-Eckklammern (Cyberpunk-HUD-Stil)
-    header_rect = pygame.Rect(10, 6, LEFT_W - 20, 178)
-    draw_rect_border(screen, BORDER, header_rect, fill=PANEL, radius=10,
-                     shadow=False, highlight=False)
-    _draw_corner_brackets(screen, header_rect, BORDER_A, length=14, thickness=2)
+    """Zeichnet die Global-NOC-War-Room-Stage: Top-Telemetrie-Leiste, Weltkarte
+    mit Unterseekabeln & Central Packet Target, TCP-Handshake, Live-PPS-Graph,
+    BGP-Terminal-Log und Prestige-Bar."""
+    draw_top_bar(game)
 
-    # HUD-Caption oben links + rechts
-    text(screen, font_tiny, "▌ NET.STATUS // ONLINE", BORDER_A, 22, 12)
-    text(screen, font_tiny, f"AS{64512 + game.prestige}", DIM,
-         LEFT_W - 22, 12, "topright")
-
-    # Titel: PACKET (solid) + CLICKER (Stroke) + Magenta-Underscore
-    title_y = 32
-    packet_surf  = font_big.render("PACKET",  True, WHITE)
-    clicker_surf = font_big.render("CLICKER", True, BORDER_A)
-    underscore_surf = font_big.render("_",     True, ACCENT_2)
-    total_w = packet_surf.get_width() + 8 + clicker_surf.get_width() + underscore_surf.get_width()
-    start_x = LEFT_W//2 - total_w//2
-    screen.blit(packet_surf, (start_x, title_y))
-    cx_pos = start_x + packet_surf.get_width() + 8
-    g = clicker_surf.copy(); g.set_alpha(70)
-    for dx, dy in [(-2,0),(2,0),(0,-2),(0,2)]:
-        screen.blit(g, (cx_pos + dx, title_y + dy))
-    screen.blit(clicker_surf, (cx_pos, title_y))
-    screen.blit(underscore_surf, (cx_pos + clicker_surf.get_width(), title_y))
-
-    # Tagline
-    text(screen, font_tiny, "ROUTE · BUFFER · ASCEND", DIM,
-         LEFT_W//2, title_y + 42, "midtop")
-
-    # Pakete-Hauptanzeige mit Glow
-    val_str = fmt(int(game.packets)) + " PKT"
-    text_glow(screen, font_big, val_str, WHITE,
-              LEFT_W // 2, 96, "midtop", glow_col=BORDER_A, intensity=1)
-    pps_col = GREEN_C if (game.event is None or not game.event.get("negative")) else RED_C
-    text(screen, font_small, f"+{fmt(game.pps)}/s   +{fmt(game.click_power)}/CLK",
-         pps_col, LEFT_W//2, 134, "midtop")
-
-    # RFC-Rate
-    if game.rfc_unlocked:
-        rfc_str = f"RFC {game.rfc_points:.1f}  +{game.rfc_rate:.2f}/s"
-        text(screen, font_tiny, rfc_str, RFC_COL, LEFT_W//2, 158, "midtop")
-
-    # ── Klick-Button (Iso-Hex-Cube nach Design-Asset) ───────────────
-    cx, cy = LEFT_W//2, 335
-    R_BASE, pulse = 108, game.click_pulse
+    lay = _noc_layout()
+    mr = lay["map_rect"]
+    cx, cy = lay["target_center"]
+    R_BASE = lay["target_radius"]
     t = pygame.time.get_ticks() / 1000.0
 
-    mx_p, my_p = pygame.mouse.get_pos()
-    hover = math.hypot(mx_p - cx, my_p - cy) <= R_BASE + 6
-    mouse_pressed = pygame.mouse.get_pressed()[0]
+    # ── Weltkarten-Panel ──────────────────────────────────────────────
+    draw_rect_border(screen, BORDER, mr, fill=(8, 13, 24), radius=10, shadow=False, highlight=True)
+    screen.set_clip(mr.inflate(-2, -2))
 
+    # Gecachte stilisierte Weltkarte
+    screen.blit(_noc_world_map_surf(mr.w, mr.h), mr.topleft)
+
+    # Globale IXP-Knoten in Pixel-Koordinaten
+    hub_pts = [(mr.x + int(nx * mr.w), mr.y + int(ny * mr.h), code, col)
+               for nx, ny, code, col in _NOC_HUBS]
+
+    # Anzahl aktiver globaler Routen skaliert mit besessenen Tiers
+    owned_tiers = sum(1 for u in UPGRADES if game.owned.get(u["id"], 0) > 0)
+    active_cables = min(len(_NOC_CABLES), max(4, 3 + owned_tiers))
+
+    # Unterseekabel-Bögen + animierte Datenpakete
+    arc_surf = pygame.Surface((mr.w, mr.h), pygame.SRCALPHA)
+    for idx, (a, b, lift, col) in enumerate(_NOC_CABLES[:active_cables]):
+        p0 = (hub_pts[a][0] - mr.x, hub_pts[a][1] - mr.y)
+        p1 = (hub_pts[b][0] - mr.x, hub_pts[b][1] - mr.y)
+        ctrl = _draw_bezier_arc(arc_surf, p0, p1, lift, (*col, 85), width=1, steps=20)
+        # Animiertes Paket auf dem Unterseekabel
+        speed = 0.22 + (idx % 4) * 0.07 + min(0.35, owned_tiers * 0.025)
+        u = (t * speed + idx * 0.19) % 1.0
+        px, py = _bezier_pt(p0, ctrl, p1, u)
+        pygame.draw.circle(arc_surf, (*col, 220), (px, py), 3)
+        pygame.draw.circle(arc_surf, (255, 255, 255, 230), (px, py), 1)
+
+    # Direkte Feed-Bögen von 4 Haupt-IXPs ins Central Packet Target
+    target_rel = (cx - mr.x, cy - mr.y)
+    for idx, h_idx in enumerate((1, 4, 7, 8)):
+        p0 = (hub_pts[h_idx][0] - mr.x, hub_pts[h_idx][1] - mr.y)
+        col = GOLD if (idx % 2 == 1) else CYAN_C
+        lift = -26 if p0[1] >= target_rel[1] else 22
+        ctrl = _draw_bezier_arc(arc_surf, p0, target_rel, lift, (*col, 110), width=2 if owned_tiers >= 3 else 1, steps=18)
+        if game.pps > 0 or game.click_pulse > 0.05:
+            u = (t * (0.45 + idx * 0.08) + idx * 0.25) % 1.0
+            px, py = _bezier_pt(p0, ctrl, target_rel, u)
+            pygame.draw.circle(arc_surf, (*col, 240), (px, py), 3)
+            pygame.draw.circle(arc_surf, WHITE, (px, py), 1)
+    screen.blit(arc_surf, mr.topleft)
+
+    # IXP-Knoten-Punkte + dezente Labels
+    for hx, hy, code, col in hub_pts:
+        g = glow_surf(10, col, intensity=65, layers=5)
+        screen.blit(g, (hx - g.get_width() // 2, hy - g.get_height() // 2))
+        pygame.draw.circle(screen, col, (hx, hy), 3)
+        pygame.draw.circle(screen, WHITE, (hx, hy), 1)
+        text(screen, font_tiny, code, _mix(col, DIM, 0.5), hx + 6, hy - 6)
+
+    # ── Central Packet Target (Klick-Kern) ────────────────────────────
+    pulse = game.click_pulse
+    mx_p, my_p = pygame.mouse.get_pos()
+    hover = math.hypot(mx_p - cx, my_p - cy) <= R_BASE + 8
+    mouse_pressed = pygame.mouse.get_pressed()[0]
     press_amt = max(pulse, 1.0 if (hover and mouse_pressed) else 0.0)
     R = int(R_BASE - 5 * press_amt + (3 if hover else 0))
 
-    # ── Shockwaves (expandierende Ringe vom Mittelpunkt) ────────────
+    # Shockwaves
     if game.click_shockwaves:
-        max_r = R + 4 + 90
+        max_r = R + 4 + 84
         sw_size = max_r * 2 + 8
         sw_buf = pygame.Surface((sw_size, sw_size), pygame.SRCALPHA)
         center = sw_size // 2
         for sw in game.click_shockwaves:
             p = sw["age"] / sw["ttl"]
             if p >= 1.0: continue
-            ring_r = int(R + 4 + 90 * p)
-            thick  = max(1, int(7 * (1 - p) ** 1.3))
-            alpha  = int(200 * (1 - p) ** 1.5)
-            pygame.draw.circle(sw_buf, (*sw["col"], alpha),
-                               (center, center), ring_r, thick)
+            ring_r = int(R + 4 + 84 * p)
+            thick = max(1, int(6 * (1 - p) ** 1.3))
+            alpha = int(200 * (1 - p) ** 1.5)
+            pygame.draw.circle(sw_buf, (*sw["col"], alpha), (center, center), ring_r, thick)
         screen.blit(sw_buf, (cx - center, cy - center))
 
-    # ── Äußeres Soft-Glow (Cyan pulsierend, dezent) ─────────────────
-    breathe = 0.5 + 0.5 * math.sin(t * 1.2)
-    hover_boost = 1.0 if hover else 0.6
-    base_intensity = int((50 + 70 * pulse + 18 * breathe) * hover_boost)
-    g_surf = glow_surf(R + 48, BORDER_A,
-                       intensity=base_intensity, layers=14)
-    screen.blit(g_surf, (cx - g_surf.get_width()//2, cy - g_surf.get_height()//2))
+    # Sanfter Radial-Glow
+    breathe = 0.5 + 0.5 * math.sin(t * 1.4)
+    base_int = int((55 + 75 * pulse + 18 * breathe) * (1.1 if hover else 0.72))
+    g_surf = glow_surf(R + 40, CYAN_C, intensity=base_int, layers=12)
+    screen.blit(g_surf, (cx - g_surf.get_width() // 2, cy - g_surf.get_height() // 2))
 
-    # ── Network-Viz hinter dem Kreis ────────────────────────────────
-    net.draw(screen)
+    # Dunkle Radar-Scheibe unter dem Ziel (hebt sich sauber von der Karte ab)
+    disc = pygame.Surface((R * 2 + 12, R * 2 + 12), pygame.SRCALPHA)
+    pygame.draw.circle(disc, (7, 13, 24, 185), (R + 6, R + 6), R + 2)
+    screen.blit(disc, (cx - R - 6, cy - R - 6))
 
-    # ── Drei Scan-Ringe (outer dim, mid+inner dashed cyan) ──────────
-    pygame.draw.circle(screen, _shade(PANEL_HL, 1.0), (cx, cy), R + 4, 1)
-    # Mid dashed
-    mid_r = R - 2
-    for i in range(40):
-        if (i % 6) >= 3: continue
-        a = (i / 40) * math.tau + t * 0.2
-        x = cx + math.cos(a) * mid_r
-        y = cy + math.sin(a) * mid_r
-        pygame.draw.circle(screen, (*BORDER_A, 80), (int(x), int(y)), 1)
-    # Inner dashed (kürzer)
-    inner_r = R - 24
-    for i in range(28):
-        if (i % 4) >= 2: continue
-        a = (i / 28) * math.tau - t * 0.3
-        x = cx + math.cos(a) * inner_r
-        y = cy + math.sin(a) * inner_r
-        pygame.draw.circle(screen, (*BORDER_A, 130), (int(x), int(y)), 1)
+    # Konzentrische Telemetrie-Ringe
+    pygame.draw.circle(screen, _mix(BORDER, CYAN_C, 0.45), (cx, cy), R + 2, 1)
+    pygame.draw.circle(screen, CYAN_C if hover else _mix(BORDER, CYAN_C, 0.7), (cx, cy), R - 8, 2)
+    pygame.draw.circle(screen, _shade(CYAN_C, 0.45), (cx, cy), int(R * 0.62), 1)
 
-    # ── Tick-Marks (36, jeder 9. major) ─────────────────────────────
-    tick_outer = R - 5
-    for i in range(36):
-        ang = (i / 36) * math.tau - math.pi/2
-        major = (i % 9 == 0)
-        ti = tick_outer - (16 if major else 9)
-        col = BORDER_A if major else INK_MUTE
-        x1 = cx + math.cos(ang) * tick_outer
-        y1 = cy + math.sin(ang) * tick_outer
-        x2 = cx + math.cos(ang) * ti
-        y2 = cy + math.sin(ang) * ti
-        pygame.draw.line(screen, col, (x1, y1), (x2, y2), 2 if major else 1)
+    # Rotierende gestrichelte Bögen
+    for k in range(32):
+        if (k % 8) >= 4: continue
+        a = (k / 32) * math.tau + t * 0.35
+        x = cx + math.cos(a) * (R - 2)
+        y = cy + math.sin(a) * (R - 2)
+        pygame.draw.circle(screen, CYAN_C, (int(x), int(y)), 1)
+    for k in range(24):
+        if (k % 6) >= 2: continue
+        a = (k / 24) * math.tau - t * 0.5
+        x = cx + math.cos(a) * int(R * 0.76)
+        y = cy + math.sin(a) * int(R * 0.76)
+        pygame.draw.circle(screen, GOLD, (int(x), int(y)), 1)
 
-    # ── L-Eckklammern (Magenta) an den 4 Diagonalen ─────────────────
-    br = R - 12       # Bracket-Position
-    bl = 14           # Bracket-Schenkellänge
-    for sx, sy in [(-1,-1), (1,-1), (1,1), (-1,1)]:
-        bx, by = cx + sx * br, cy + sy * br
-        pygame.draw.line(screen, ACCENT_2, (bx, by), (bx + sx * bl, by), 2)
-        pygame.draw.line(screen, ACCENT_2, (bx, by), (bx, by + sy * bl), 2)
+    # 4 Fadenkreuz-Ticks
+    for ang in (0, math.pi / 2, math.pi, 3 * math.pi / 2):
+        x1 = cx + math.cos(ang) * (R + 8)
+        y1 = cy + math.sin(ang) * (R + 8)
+        x2 = cx + math.cos(ang) * (R - 14)
+        y2 = cy + math.sin(ang) * (R - 14)
+        pygame.draw.line(screen, CYAN_C, (x1, y1), (x2, y2), 2)
 
-    # ── Eingehende Datenlinien (6 Stück, vom Iso-Cube nach außen) ───
-    # Ein geteiltes Alpha-Surface für alle Linien (statt 6×große Allocs).
-    cube_r = int(R * 0.42)
-    far_r  = int(R * 0.78)
-    lines_buf = pygame.Surface((R * 2 + 4, R * 2 + 4), pygame.SRCALPHA)
-    for i in range(6):
-        ang = (i / 6) * math.tau + t * 0.3
-        x1 = cx + math.cos(ang) * cube_r
-        y1 = cy + math.sin(ang) * cube_r
-        x2 = cx + math.cos(ang) * far_r
-        y2 = cy + math.sin(ang) * far_r
-        flick = 0.5 + 0.5 * math.sin(t * 3 + i * 1.3)
-        line_col = (*BORDER_A, int(80 + 100 * flick))
-        pygame.draw.line(lines_buf, line_col,
-                         (int(x1 - cx + R), int(y1 - cy + R)),
-                         (int(x2 - cx + R), int(y2 - cy + R)), 2)
-        pygame.draw.circle(lines_buf, (*BORDER_A, 255),
-                           (int(x2 - cx + R), int(y2 - cy + R)), 2)
-    screen.blit(lines_buf, (cx - R, cy - R))
+    # Zentraler leuchtender Kern-Würfel (isometrisch, skaliert mit R)
+    s = R * 0.34
+    w = R * 0.48
+    bot_h = R * 0.34
+    p_top = (cx, cy - int(s))
+    p_rt  = (cx + int(w), cy - int(s * 0.5))
+    p_c   = (cx, cy)
+    p_lt  = (cx - int(w), cy - int(s * 0.5))
+    p_rb  = (cx + int(w), cy + int(s * 0.5))
+    p_lb  = (cx - int(w), cy + int(s * 0.5))
+    p_bot = (cx, cy + int(bot_h))
 
-    # ── Isometrischer Würfel (Top + Left + Right Face) ──────────────
-    # Skalierung relativ zu R: cube_h_top = 0.42*R, cube_w = 0.6*R
-    s = R * 0.42       # halbhöhe top vertex
-    w = R * 0.6        # halbbreite mittlere kante
-    bot_h = R * 0.4    # bottom vertex
-    # Punkte: top, right-top-edge, center, left-top-edge, bot
-    p_top   = (cx, cy - int(s))
-    p_rt    = (cx + int(w), cy - int(s * 0.5))
-    p_c     = (cx, cy - 2)
-    p_lt    = (cx - int(w), cy - int(s * 0.5))
-    p_rb    = (cx + int(w), cy + int(s * 0.5))
-    p_lb    = (cx - int(w), cy + int(s * 0.5))
-    p_bot   = (cx, cy + int(bot_h))
-
-    # Top-Face
-    top_face = [p_top, p_rt, p_c, p_lt]
-    pygame.draw.polygon(screen, _shade(PANEL, 0.85), top_face)
-    pygame.draw.polygon(screen, BORDER_A, top_face, 2)
-    # Right-Face
-    right_face = [p_rt, p_c, p_bot, p_rb]
-    pygame.draw.polygon(screen, _shade(PANEL, 0.55), right_face)
-    pygame.draw.polygon(screen, BORDER_A, right_face, 2)
-    # Left-Face
-    left_face = [p_lt, p_c, p_bot, p_lb]
-    pygame.draw.polygon(screen, _shade(PANEL, 0.4), left_face)
-    pygame.draw.polygon(screen, BORDER_A, left_face, 2)
-    # Center-Seam (vertikaler Highlight)
-    pygame.draw.line(screen, _mix(BORDER_A, WHITE, 0.4), p_c, p_bot, 1)
-
-    # ── Circuit-Traces auf der Top-Face ─────────────────────────────
-    # Zwei kleine Pfade mit Knotenpunkten, einer cyan, einer acid
-    tf_cx, tf_cy = cx, cy - int(s * 0.55)
-    pygame.draw.line(screen, BORDER_A,
-                     (tf_cx - 20, tf_cy - 4), (tf_cx - 10, tf_cy - 4), 1)
-    pygame.draw.line(screen, BORDER_A,
-                     (tf_cx - 10, tf_cy - 4), (tf_cx - 10, tf_cy + 4), 1)
-    pygame.draw.line(screen, BORDER_A,
-                     (tf_cx - 10, tf_cy + 4), (tf_cx + 4, tf_cy + 4), 1)
-    pygame.draw.circle(screen, BORDER_A, (tf_cx - 10, tf_cy - 4), 2)
-    pygame.draw.circle(screen, BORDER_A, (tf_cx + 4, tf_cy + 4), 2)
-    pygame.draw.line(screen, GREEN_C,
-                     (tf_cx + 12, tf_cy - 8), (tf_cx + 12, tf_cy - 2), 1)
-    pygame.draw.line(screen, GREEN_C,
-                     (tf_cx + 12, tf_cy - 2), (tf_cx + 22, tf_cy - 2), 1)
-    pygame.draw.circle(screen, GREEN_C, (tf_cx + 12, tf_cy - 2), 2)
-
-    # ── Datenbits auf den Seitenflächen (3px Streifen) ──────────────
-    # Linke Face
-    lf_x = cx - int(w * 0.7)
-    for row, (off, length, col) in enumerate([
-        (0,  10, BORDER_A),
-        (8,  18, _shade(BORDER_A, 0.6)),
-        (16, 12, GREEN_C),
-        (24, 18, BORDER_A),
-        (32, 16, ACCENT_2),
-    ]):
-        pygame.draw.rect(screen, col, (lf_x, cy - 6 + row * 8, length, 3))
-    # Rechte Face
-    rf_x = cx + 6
-    for row, (length, col) in enumerate([
-        (28, _shade(BORDER_A, 0.6)),
-        (16, BORDER_A),
-        (22, _shade(GREEN_C, 0.85)),
-        (14, BORDER_A),
-        (26, _shade(BORDER_A, 0.6)),
-    ]):
-        pygame.draw.rect(screen, col, (rf_x, cy - 6 + row * 8, length, 3))
-
-    # ── Top-Vertex weißer Glow ──────────────────────────────────────
-    vg = glow_surf(8, (255, 255, 255), intensity=200, layers=6)
-    screen.blit(vg, (p_top[0] - vg.get_width()//2, p_top[1] - vg.get_height()//2))
+    pygame.draw.polygon(screen, (22, 48, 78), [p_top, p_rt, p_c, p_lt])
+    pygame.draw.polygon(screen, (14, 32, 56), [p_rt, p_c, p_bot, p_rb])
+    pygame.draw.polygon(screen, (10, 22, 40), [p_lt, p_c, p_bot, p_lb])
+    for poly in ([p_top, p_rt, p_c, p_lt], [p_rt, p_c, p_bot, p_rb], [p_lt, p_c, p_bot, p_lb]):
+        pygame.draw.polygon(screen, CYAN_C, poly, 2)
+    pygame.draw.line(screen, WHITE, p_c, p_bot, 1)
     pygame.draw.circle(screen, WHITE, p_top, 3)
 
-    # ── Readout-Labels (Mono, ▌ CLICK / RTT) ────────────────────────
-    text(screen, font_tiny, "▌ CLICK", BORDER_A,
-         cx - R + 4, cy - R + 4)
-    text(screen, font_tiny, "0x1F · TX", BORDER_A,
-         cx - R + 4, cy + R - 18)
-    rtt = max(2, int(8 - 4 * (game.click_pulse)))
-    text(screen, font_tiny, f"RTT {rtt}ms", DIM,
-         cx + R - 4, cy + R - 18, "topright")
+    # Klick-Buff (x2 nach 3x PERFECT): Gold-Ring + Countdown
+    buff_left = game.click_buff_remaining
+    if buff_left > 0:
+        bpulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 90.0)
+        ring_w = int(4 + 3 * bpulse)
+        bcol = _mix(GOLD, WHITE, 0.25 * bpulse)
+        pygame.draw.circle(screen, bcol, (cx, cy), R + ring_w + 5, ring_w)
+        text(screen, font_small,
+             f"x{HS_PERFECT_BUFF_MULT:.0f} OVERDRIVE · {buff_left / 1000:.1f}s",
+             GOLD, cx, cy + R_BASE + 14, "midtop")
+    else:
+        text(screen, font_small, "CENTRAL PACKET TARGET", WHITE if hover else CYAN_C,
+             cx, cy + R_BASE + 12, "midtop")
+        text(screen, font_tiny, "// CLICK OR [SPACE] TO ROUTE", DIM,
+             cx, cy + R_BASE + 31, "midtop")
 
     # Cursor → Hand bei Hover
     want = "hand" if hover else "arrow"
@@ -2657,366 +3177,452 @@ def draw_left(game: Game, net: NetViz):
             pass
         game._cursor_state = want
 
-    # Tier-Indikator als kleines Hex-Badge rechts unten am Klick-Asset
+    # Karten-Ecken-Telemetrie (oben links / unten links / unten rechts)
     tier = get_highest_tier_index(game)
-    badge_cx, badge_cy = cx + R - 18, cy + R - 18
-    pts = [(badge_cx + math.cos(a*math.tau/6 + math.pi/2)*12,
-            badge_cy + math.sin(a*math.tau/6 + math.pi/2)*12) for a in range(6)]
-    pygame.draw.polygon(screen, BG, pts)
-    pygame.draw.polygon(screen, BORDER_A, pts, 1)
-    text(screen, font_tiny, f"T{tier}", BORDER_A, badge_cx, badge_cy, "center")
+    rtt = max(2, int(9 - 5 * game.click_pulse))
+    text(screen, font_tiny, "GLOBAL BACKBONE MAP // LIVE TOPOLOGY", DIM, mr.x + 12, mr.y + 8)
+    text(screen, font_tiny, f"TIER T{max(0, tier)}  ·  ROUTES {active_cables}/{len(_NOC_CABLES)}  ·  RTT {rtt}ms",
+         CYAN_C, mr.right - 12, mr.y + 8, "topright")
+    text(screen, font_tiny, f"ALL-TIME: {fmt(game.total_packets)} PKT  ·  CLICKS: {fmt(game.total_clicks)}",
+         DIM, mr.x + 12, mr.bottom - 20)
 
-    # Klick-Buff (x2 nach 3x PERFECT): Gold-Ring + Countdown
-    buff_left = game.click_buff_remaining
-    if buff_left > 0:
-        now2 = pygame.time.get_ticks()
-        bpulse = 0.5 + 0.5 * math.sin(now2 / 90.0)
-        ring_w = int(5 + 3 * bpulse)
-        bcol   = tuple(int(c * (0.6 + 0.4 * bpulse)) for c in GOLD)
-        pygame.draw.circle(screen, bcol, (cx, cy), R + ring_w + 4, ring_w)
-        text(screen, font_small,
-             f"x{HS_PERFECT_BUFF_MULT:.0f} KLICK · {buff_left/1000:.1f}s",
-             GOLD, cx, cy + R_BASE + 6, "midtop")
-    else:
-        # Pill-Badge unter dem Klick-Kreis – pulsiert sanft
-        lbl_pulse = 0.5 + 0.5 * math.sin(t * 2.5)
-        lbl_col = _mix(BORDER_A, WHITE, 0.4 + 0.5 * lbl_pulse) if hover \
-                  else _mix(DIM, BORDER_A, lbl_pulse)
-        pill_w, pill_h = 116, 28
-        pill_rect = pygame.Rect(cx - pill_w//2, cy + R_BASE + 4, pill_w, pill_h)
-        if hover:
-            draw_glow_border(screen, BORDER_A, pill_rect, radius=12, intensity=70)
-        draw_rect_border(screen, BORDER_A if hover else BORDER, pill_rect,
-                         fill=PANEL_HL if hover else PANEL, radius=12)
-        text(screen, font_small, "KLICK", lbl_col,
-             pill_rect.centerx, pill_rect.centery, "center")
-
-    # ── TCP-Handshake-Overlay ────────────────────────────────────────
+    # TCP-Handshake-Overlay (oben über der Karte)
     draw_handshake(game)
-
-    # ── Statistiken ──────────────────────────────────────────────────
-    sy = 476
-    draw_rect_border(screen, BORDER, (10, sy, LEFT_W-20, 96), fill=PANEL)
-    text(screen, font_med,   "STATISTIKEN", DIM, 22, sy+6)
-    text(screen, font_small, f"Alle Zeit:  {fmt(game.total_packets)} Pakete", WHITE,    22, sy+34)
-    text(screen, font_small, f"Pakete/s:   {fmt(game.pps)}",                  WHITE,    22, sy+54)
-    text(screen, font_small, f"Prestige:   {game.prestige}x  (x{game.prestige_mult:.0f})",
-         GOLD, 22, sy+74)
-
-    # ── Aktives Event ─────────────────────────────────────────────────
-    ey = 578
-    if game.event:
-        now  = pygame.time.get_ticks()
-        left = max(0, game.event_until - now)
-        dur  = game.event.get("dur", 10) * 1000
-        ratio = left / dur if dur > 0 else 0
-        ecol  = game.event["col"]
-        pulse2 = 0.5 + 0.5*math.sin(now/200)
-        bc = tuple(int(c*(0.7+0.3*pulse2)) for c in ecol)
-        draw_rect_border(screen, bc, (10, ey, LEFT_W-20, 64), fill=PANEL)
-        text(screen, font_small, game.event["name"], ecol,  22, ey+6)
-        text(screen, font_tiny,  game.event["desc"], WHITE, 22, ey+30)
-        bw = LEFT_W - 44
-        pygame.draw.rect(screen, BORDER, (22, ey+50, bw, 8), border_radius=4)
-        pygame.draw.rect(screen, ecol,   (22, ey+50, int(bw*ratio), 8), border_radius=4)
-    else:
-        draw_rect_border(screen, BORDER, (10, ey, LEFT_W-20, 32), fill=PANEL)
-        text(screen, font_small, "Kein aktives Event.", DIM, LEFT_W//2, ey+8, "midtop")
-
-    # ── Prestige-Button (unten links in der Ecke) ─────────────────────
-    PB_W, PB_H = 216, 70
-    px = 10
-    py = H - PB_H - 10
-    can  = game.total_packets >= 1_000_000_000
-    pcol = GOLD if can else DIM
-    if can:
-        pt = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 280.0)
-        draw_glow_border(screen, GOLD, (px, py, PB_W, PB_H),
-                         radius=10, intensity=int(60 + 70 * pt))
-    draw_rect_border(screen, pcol, (px, py, PB_W, PB_H),
-                     fill=(50, 38, 14) if can else PANEL, radius=10)
-    # L-Eckklammern für Cyberpunk-Akzent
-    _draw_corner_brackets(screen, pygame.Rect(px, py, PB_W, PB_H),
-                          GOLD if can else BORDER, length=12, thickness=2)
-    if can:
-        bonus_str = f"  x{game.fx['prestige_bonus']*2:.1f}"
-        text_glow(screen, font_med, "NEUES AS", pcol, px+PB_W//2, py+8, "midtop",
-                  glow_col=GOLD, intensity=1)
-        text(screen, font_small, f"1B Pakete{bonus_str}", pcol,
-             px+PB_W//2, py+38, "midtop")
-    else:
-        text(screen, font_med, "PRESTIGE", pcol, px+PB_W//2, py+6, "midtop")
-        text(screen, font_small, f"{fmt(game.total_packets)} / 1.00B",
-             DIM, px+PB_W//2, py+34, "midtop")
-        # Mini-Progress-Bar
-        ratio = min(1.0, game.total_packets / 1_000_000_000)
-        bar_y = py + PB_H - 10
-        pygame.draw.rect(screen, BORDER, (px+12, bar_y, PB_W-24, 4), border_radius=2)
-        if ratio > 0:
-            pygame.draw.rect(screen, GOLD, (px+12, bar_y,
-                                            int((PB_W-24)*ratio), 4), border_radius=2)
-    if game.confirm_prestige:
-        draw_rect_border(screen, RED_C, (px, py-54, PB_W, 50),
-                         fill=(40,10,10), radius=8)
-        text(screen, font_small, "Wirklich resetten?", RED_C,
-             px+PB_W//2, py-50, "midtop")
-        text(screen, font_tiny, "Nochmal klicken.", WHITE,
-             px+PB_W//2, py-26, "midtop")
-
-    asn = 64512 + game.prestige
-    text(screen, font_tiny, f"AS{asn}  |  IPv6  |  BGP",
-         DIM, LEFT_W-12, H-12, "bottomright")
-
-
-TAB_RECTS = {
-    "upgrades": pygame.Rect(LEFT_W+6,   2, 240, 40),
-    "research": pygame.Rect(LEFT_W+252, 2, 260, 40),
-}
-
-
-def draw_tabs(game: Game):
-    """Zeichnet die Tab-Leiste (Upgrades / Forschung; Forschung gesperrt bis RFC
-    frei ist) sowie den Stats-Button oben rechts."""
-    for tid, rect in TAB_RECTS.items():
-        active = (game.tab == tid)
-        locked = (tid == "research" and not game.rfc_unlocked)
-        col    = BORDER if locked else (BORDER_A if active else BORDER)
-        fill   = PANEL if locked else (PANEL_HL if active else PANEL)
-        if active and not locked:
-            draw_glow_border(screen, BORDER_A, rect, radius=8, intensity=80)
-        draw_rect_border(screen, col, rect, fill=fill, radius=8)
-        if active and not locked:
-            # Akzent-Strich unter aktivem Tab
-            pygame.draw.line(screen, BORDER_A,
-                             (rect.x + 12, rect.bottom - 4),
-                             (rect.right - 12, rect.bottom - 4), 2)
-        if tid == "upgrades":
-            label, tcol = "UPGRADES", WHITE if active else DIM
-        elif locked:
-            label, tcol = "FORSCHUNG (gesperrt)", DIM
-        else:
-            label, tcol = f"FORSCHUNG ({game.rfc_points:.0f} RFC)", WHITE if active else DIM
-        text(screen, font_med, label, tcol, rect.centerx, rect.centery, "center")
-
-    # Stats/Achievement-Button (oben rechts)
-    mxp, myp = pygame.mouse.get_pos()
-    sbtn = _stats_btn_rect()
-    hov  = sbtn.collidepoint(mxp, myp)
-    draw_rect_border(screen, BORDER_A if hov else BORDER, sbtn,
-                     fill=PANEL_HL if hov else PANEL, radius=8)
-    text(screen, font_small, "≣ STATS", WHITE if hov else DIM,
-         sbtn.centerx, sbtn.centery, "center")
-
-
-def draw_shop(game: Game):
-    """Zeichnet die scrollbare Upgrade-Liste (eine Karte je UPGRADES-Eintrag) mit
-    Badge, pps, Preis und Kauf-/Challenge-Button. Geometrie: ITEM_H/SHOP_TOP —
-    muss zu max_scroll_shop in main() passen."""
-    ITEM_H, SHOP_TOP = 92, 48
-    SHOP_X = LEFT_W + 8
-    SHOP_W = W - LEFT_W - 16
-
-    clip = pygame.Rect(LEFT_W, SHOP_TOP, W-LEFT_W, H-SHOP_TOP)
-    screen.set_clip(clip)
-
-    mxp, myp = pygame.mouse.get_pos()
-    for i, upg in enumerate(UPGRADES):
-        uid   = upg["id"]
-        cnt   = game.owned.get(uid, 0)
-        price = game.upgrade_price(uid)
-        can   = game.packets >= price
-        iy    = SHOP_TOP + i * ITEM_H - game.shop_scroll
-        if iy + ITEM_H < SHOP_TOP or iy > H: continue
-
-        card_rect = pygame.Rect(SHOP_X, iy+2, SHOP_W, ITEM_H-4)
-        hover = card_rect.collidepoint(mxp, myp) and clip.collidepoint(mxp, myp)
-
-        # Glow für hover/kaufbar
-        if can:
-            draw_glow_border(screen, upg["col"], card_rect, radius=8,
-                             intensity=70 if hover else 38)
-        draw_rect_border(screen, upg["col"] if can else BORDER, card_rect,
-                         fill=PANEL_HL if (can or hover) else PANEL, radius=8)
-
-        # Akzent-Streifen links (Tier-Color)
-        stripe = pygame.Surface((4, ITEM_H-12), pygame.SRCALPHA)
-        pygame.draw.rect(stripe, (*upg["col"], 220 if can else 100), stripe.get_rect(),
-                         border_radius=2)
-        screen.blit(stripe, (SHOP_X + 4, iy + 8))
-
-        # Badge mit Gradient-Hintergrund
-        bw = 64
-        badge_rect = pygame.Rect(SHOP_X + 12, iy + 6, bw, ITEM_H - 16)
-        badge_fill = _shade(upg["col"], 0.22) if can else _shade(upg["col"], 0.12)
-        draw_rect_border(screen, upg["col"] if can else BORDER, badge_rect,
-                         fill=badge_fill, radius=8, shadow=False)
-        text(screen, font_med, upg["abbr"], upg["col"] if can else DIM,
-             badge_rect.centerx, badge_rect.y + 4, "midtop")
-        text(screen, font_tiny, f"x{cnt}", WHITE if cnt else DIM,
-             badge_rect.centerx, badge_rect.y + 32, "midtop")
-        pps_c = upg["pps"]*cnt * game.prestige_mult * (game.fx["cdn_mult"] if upg.get("cdn") else 1)
-        pps_c *= game.fx["pps_mult"] * game.fx["all_mult"]
-        text(screen, font_tiny, f"+{fmt(pps_c)}/s",
-             upg["col"] if cnt else DIM,
-             badge_rect.centerx, badge_rect.y + 54, "midtop")
-
-        tx = SHOP_X + bw + 24
-        text(screen, font_med,   upg["name"], WHITE if can else DIM,  tx, iy+8)
-        text(screen, font_tiny,  upg["desc"], DIM,                    tx, iy+38)
-        price_col = GREEN_C if can else DIM
-        text(screen, font_small, fmt(price)+" Pakete", price_col,     tx, iy+60)
-
-        btn_w = 110
-        btn_x = SHOP_X + SHOP_W - btn_w - 10
-        btn_rect = pygame.Rect(btn_x, iy + 24, btn_w, 44)
-        btn_hover = btn_rect.collidepoint(mxp, myp) and clip.collidepoint(mxp, myp)
-        if game.needs_challenge(uid):
-            cd = game.challenge_cd_left(uid)
-            available = game.is_challenge_available(uid)
-            if not available:
-                bcol = BORDER
-                bg   = PANEL
-                lbl  = "⊘ LOCKED"
-                dim  = pygame.Surface((card_rect.w, card_rect.h), pygame.SRCALPHA)
-                dim.fill((0, 0, 0, 100))
-                screen.blit(dim, card_rect.topleft)
-            elif cd > 0:
-                bcol = BORDER
-                bg   = PANEL
-                lbl  = f"WAIT {cd/1000:.0f}s"
-            else:
-                bcol = GOLD
-                bg   = (60, 44, 10)
-                lbl  = "CHALLENGE"
-                if btn_hover:
-                    draw_glow_border(screen, GOLD, btn_rect, radius=8, intensity=80)
-            draw_rect_border(screen, bcol, btn_rect, fill=bg, radius=8)
-            text(screen, font_small, lbl, bcol, btn_rect.centerx, btn_rect.centery, "center")
-        else:
-            bcol  = BORDER_A if can else BORDER
-            if can and btn_hover:
-                draw_glow_border(screen, BORDER_A, btn_rect, radius=8, intensity=90)
-            draw_rect_border(screen, bcol, btn_rect,
-                             fill=(14, 56, 44) if can else PANEL, radius=8)
-            lbl_col = WHITE if (can and btn_hover) else bcol
-            text(screen, font_small, "KAUFEN" if can else "n/a",
-                 lbl_col, btn_rect.centerx, btn_rect.centery, "center")
 
     screen.set_clip(None)
 
-    total_h = len(UPGRADES) * ITEM_H + 150
-    if total_h > H - SHOP_TOP:
-        sb_h = max(30, int((H-SHOP_TOP)/total_h*(H-SHOP_TOP)))
-        sb_y = SHOP_TOP + int(game.shop_scroll/(total_h-(H-SHOP_TOP))*(H-SHOP_TOP-sb_h))
-        pygame.draw.rect(screen, BORDER,   (W-6, SHOP_TOP, 4, H-SHOP_TOP))
-        pygame.draw.rect(screen, BORDER_A, (W-6, sb_y, 4, sb_h), border_radius=2)
+    # ── Untere Telemetrie-Zeile: PPS-Graph + BGP-Log + Prestige ──────
+    _draw_pps_panel(game, lay["pps_rect"])
+    _draw_log_and_prestige(game, lay["log_rect"], lay["prestige_rect"])
+
+
+# ── Rechtes Command-Panel (4 Tabs: UPGRADES / FORSCHUNG / RFC-SHOP / STATS) ─
+
+def _tab_rects():
+    """Berechnet die 4 Tab-Rects im rechten Command-Panel dynamisch."""
+    rr = _noc_layout()["right_rect"]
+    tabs = ["upgrades", "research", "rfc_shop", "stats"]
+    tw = rr.w // len(tabs)
+    out = {}
+    for i, tid in enumerate(tabs):
+        x = rr.x + i * tw
+        w = (rr.right - x) if i == len(tabs) - 1 else tw
+        out[tid] = pygame.Rect(x, rr.y, w, 40)
+    return out
+
+
+# Kompatibilitäts-Alias für evtl. externe Referenzen
+TAB_RECTS = _tab_rects()
+
+
+def _bulk_btn_rects():
+    """Gibt die 4 Bulk-Buy-Button-Rects ([x1], [x10], [x100], [MAX]) zurück."""
+    rr = _noc_layout()["right_rect"]
+    modes = [(1, "x1"), (10, "x10"), (100, "x100"), ("max", "MAX")]
+    pad = 12
+    gap = 8
+    y = rr.y + 48
+    h = 30
+    bw = (rr.w - 2 * pad - 3 * gap) // 4
+    out = []
+    for i, (val, lbl) in enumerate(modes):
+        r = pygame.Rect(rr.x + pad + i * (bw + gap), y, bw, h)
+        out.append((val, lbl, r))
+    return out
+
+
+def draw_tabs(game: Game):
+    """Zeichnet das rechte Command-Panel-Gehäuse und die 4 NOC-Tabs."""
+    rr = _noc_layout()["right_rect"]
+    draw_rect_border(screen, BORDER, rr, fill=PANEL, radius=10, shadow=False, highlight=True)
+
+    mx, my = pygame.mouse.get_pos()
+    tabs = _tab_rects()
+    labels = {
+        "upgrades": "UPGRADES",
+        "research": "FORSCHUNG" if game.rfc_unlocked else "FORSCHUNG 🔒",
+        "rfc_shop": "RFC-SHOP" if game.rfc_unlocked else "RFC 🔒",
+        "stats":    "STATS",
+    }
+    for tid, rect in tabs.items():
+        active = (game.tab == tid)
+        locked = (tid in ("research", "rfc_shop") and not game.rfc_unlocked)
+        hov = rect.collidepoint(mx, my) and not locked
+
+        if active:
+            pygame.draw.rect(screen, PANEL_HL, rect.inflate(-4, -4), border_radius=6)
+            pygame.draw.line(screen, BORDER_A, (rect.x + 8, rect.bottom - 2), (rect.right - 8, rect.bottom - 2), 2)
+        elif hov:
+            pygame.draw.rect(screen, (16, 24, 42), rect.inflate(-4, -4), border_radius=6)
+
+        tcol = INK_MUTE if locked else (BORDER_A if active else (WHITE if hov else DIM))
+        text(screen, font_small, labels[tid], tcol, rect.centerx, rect.centery, "center")
+
+    # Trennlinie unter der Tab-Leiste
+    pygame.draw.line(screen, BORDER, (rr.x + 1, rr.y + 40), (rr.right - 1, rr.y + 40), 1)
+
+
+def _shop_geometry():
+    rr = _noc_layout()["right_rect"]
+    return 82, rr.y + 88, rr.x + 12, rr.w - 24, rr.bottom - 8
+
+
+def _max_shop_scroll():
+    item_h, shop_top, _, _, shop_bot = _shop_geometry()
+    total_h = len(UPGRADES) * item_h + 16
+    return max(0, total_h - (shop_bot - shop_top))
+
+
+def draw_shop(game: Game):
+    """Zeichnet die Bulk-Buy-Leiste und die scrollbaren Global-NOC-Upgrade-Karten
+    mit Vektor-Icons, Affordability-Fortschrittsbalken und Kauf-/Challenge-Buttons."""
+    mxp, myp = pygame.mouse.get_pos()
+
+    # ── Bulk-Buy-Leiste ([x1] [x10] [x100] [MAX]) ─────────────────────
+    for val, lbl, r in _bulk_btn_rects():
+        active = (game.buy_mode == val)
+        hov = r.collidepoint(mxp, myp)
+        bc = BORDER_A if active else (WHITE if hov else BORDER)
+        fc = (16, 44, 68) if active else (PANEL_HL if hov else (9, 14, 26))
+        tc = WHITE if (active or hov) else DIM
+        draw_rect_border(screen, bc, r, fill=fc, radius=6, shadow=False, highlight=False)
+        text(screen, font_small, lbl, tc, r.centerx, r.centery, "center")
+
+    item_h, shop_top, shop_x, shop_w, shop_bot = _shop_geometry()
+    clip = pygame.Rect(shop_x - 4, shop_top, shop_w + 14, shop_bot - shop_top)
+    screen.set_clip(clip)
+
+    total_pps = max(1e-9, game.raw_pps() * game.prestige_mult)
+    scroll_px = int(game.shop_scroll)
+
+    for i, upg in enumerate(UPGRADES):
+        uid = upg["id"]
+        cnt = game.owned.get(uid, 0)
+        qty, price = game.bulk_upgrade_info(uid)
+        can = game.packets >= price
+        iy = shop_top + i * item_h - scroll_px
+        if iy + item_h < shop_top or iy > shop_bot:
+            continue
+
+        card_rect = pygame.Rect(shop_x, iy + 2, shop_w - 6, item_h - 6)
+        hover = card_rect.collidepoint(mxp, myp) and clip.collidepoint(mxp, myp)
+        needs_ch = game.needs_challenge(uid)
+
+        # Karten-Rahmen & Fill
+        card_border = upg["col"] if (can and not needs_ch) else (BORDER_A if hover else BORDER)
+        card_fill = PANEL_HL if (hover or (can and not needs_ch)) else (10, 16, 28)
+        draw_rect_border(screen, card_border, card_rect, fill=card_fill, radius=7,
+                         shadow=False, highlight=False)
+
+        # Links: Vektor-Hardware-Icon in kleinem Rahmen
+        icon_r = pygame.Rect(card_rect.x + 8, card_rect.y + 10, 44, 44)
+        icon_col = upg["col"] if (can or cnt > 0) else DIM
+        draw_rect_border(screen, _shade(icon_col, 0.5), icon_r,
+                         fill=_shade(icon_col, 0.12), radius=6, shadow=False, highlight=False)
+        _draw_tier_icon(screen, icon_r.centerx, icon_r.centery, uid, icon_col)
+
+        # Mitte: Nummer + Name + PPS + Level
+        tx = icon_r.right + 10
+        num_str = f"{i+1:02d} // {upg['name'].upper()}"
+        text(screen, font_small, num_str, WHITE if (can or cnt > 0) else DIM, tx, card_rect.y + 8)
+
+        unit_pps = upg["pps"] * game.prestige_mult * (game.fx["cdn_mult"] if upg.get("cdn") else 1)
+        unit_pps *= game.fx["pps_mult"] * game.fx["all_mult"]
+        contrib = unit_pps * cnt
+        pct = (contrib / total_pps * 100.0) if (cnt > 0 and game.pps > 0) else 0.0
+        sub_str = f"+{fmt(unit_pps)}/s" + (f"  ·  {pct:.0f}% PPS" if pct >= 1.0 else "")
+        text(screen, font_tiny, sub_str, CYAN_C if cnt > 0 else DIM, tx, card_rect.y + 29)
+
+        # Level-Anzeige rechts neben Text
+        btn_w = 104
+        btn_x = card_rect.right - btn_w - 8
+        text(screen, font_tiny, f"Lv {cnt}", WHITE if cnt > 0 else INK_MUTE,
+             btn_x - 10, card_rect.y + 29, "topright")
+
+        # Affordability-Fortschrittsbalken direkt in der Karte
+        bar_x = tx
+        bar_y = card_rect.bottom - 14
+        bar_w = max(60, btn_x - tx - 10)
+        ratio = min(1.0, game.packets / max(1.0, price))
+        pygame.draw.rect(screen, (18, 28, 48), (bar_x, bar_y, bar_w, 6), border_radius=3)
+        if ratio > 0 and not needs_ch:
+            pygame.draw.rect(screen, CYAN_C if can else _shade(CYAN_C, 0.55),
+                             (bar_x, bar_y, max(4, int(bar_w * ratio)), 6), border_radius=3)
+
+        # Preis oben rechts über dem Button
+        price_col = CYAN_C if can else RED_C
+        text(screen, font_small, f"{fmt(price)} PKT", price_col,
+             card_rect.right - 10, card_rect.y + 7, "topright")
+
+        # Action-Button (BUY xN / CHALLENGE / LOCKED)
+        btn_rect = pygame.Rect(btn_x, card_rect.y + 28, btn_w, 34)
+        btn_hover = btn_rect.collidepoint(mxp, myp) and clip.collidepoint(mxp, myp)
+        if needs_ch:
+            cd = game.challenge_cd_left(uid)
+            available = game.is_challenge_available(uid)
+            if not available:
+                bcol, bg, lbl, tcol = BORDER, (9, 14, 24), "LOCKED", INK_MUTE
+                dim = pygame.Surface((card_rect.w, card_rect.h), pygame.SRCALPHA)
+                dim.fill((4, 8, 16, 115))
+                screen.blit(dim, card_rect.topleft)
+            elif cd > 0:
+                bcol, bg, lbl, tcol = BORDER, PANEL, f"WAIT {cd/1000:.0f}s", DIM
+            else:
+                bcol, bg, lbl, tcol = GOLD, (54, 40, 12), "CHALLENGE", GOLD
+                if btn_hover:
+                    draw_glow_border(screen, GOLD, btn_rect, radius=6, intensity=75)
+            draw_rect_border(screen, bcol, btn_rect, fill=bg, radius=6, shadow=False, highlight=False)
+            text(screen, font_tiny, lbl, tcol, btn_rect.centerx, btn_rect.centery, "center")
+        else:
+            bcol = CYAN_C if can else BORDER
+            bg = (22, 116, 162) if (can and btn_hover) else ((16, 86, 122) if can else (11, 17, 30))
+            if can and btn_hover:
+                draw_glow_border(screen, CYAN_C, btn_rect, radius=6, intensity=75)
+            draw_rect_border(screen, bcol, btn_rect, fill=bg, radius=6, shadow=False, highlight=False)
+            buy_lbl = f"BUY x{qty}" if qty > 1 else "BUY"
+            text(screen, font_small, buy_lbl, WHITE if can else INK_MUTE,
+                 btn_rect.centerx, btn_rect.centery, "center")
+
+    screen.set_clip(None)
+
+    # Dünne Scrollbar
+    max_sc = _max_shop_scroll()
+    if max_sc > 0:
+        track_h = shop_bot - shop_top
+        total_h = len(UPGRADES) * item_h + 16
+        sb_h = max(28, int(track_h * track_h / total_h))
+        sb_y = shop_top + int((game.shop_scroll / max_sc) * (track_h - sb_h))
+        sb_x = shop_x + shop_w - 1
+        pygame.draw.rect(screen, BORDER, (sb_x, shop_top, 3, track_h), border_radius=2)
+        pygame.draw.rect(screen, CYAN_C, (sb_x, sb_y, 3, sb_h), border_radius=2)
 
     for f in game.floats:      f.draw(screen)
     for p in game.net_packets: p.draw(screen)
 
 
-# ── Forschungs-Tab ────────────────────────────────────────────────────
-# Layout: 3 Spalten × 4 Zeilen, Knoten mit Verbindungslinien
-
-NODE_W, NODE_H = 240, 78
-NODE_GAP_X, NODE_GAP_Y = 18, 18
-TREE_TOP = 85   # relativ zu Oberkante des rechten Panels
-TREE_LEFT = LEFT_W + 8
+# ── Forschungs-Tab (3 Spalten × 5 Reihen, skaliert in right_rect) ─────
 
 def _node_rect(pos) -> pygame.Rect:
     col, row = pos
-    panel_w = W - LEFT_W
-    total_tree_w = 3*NODE_W + 2*NODE_GAP_X
-    start_x = LEFT_W + (panel_w - total_tree_w)//2
-    x = start_x + col*(NODE_W + NODE_GAP_X)
-    y = TREE_TOP + row*(NODE_H + NODE_GAP_Y)
-    return pygame.Rect(x, y, NODE_W, NODE_H)
+    rr = _noc_layout()["right_rect"]
+    pad = 12
+    gap_x = 10
+    gap_y = 10
+    tree_top = rr.y + 82
+    inspector_h = 56
+    avail_h = rr.bottom - inspector_h - 10 - tree_top
+    node_w = (rr.w - 2 * pad - 2 * gap_x) // 3
+    node_h = max(62, min(86, (avail_h - 4 * gap_y) // 5))
+    x = rr.x + pad + col * (node_w + gap_x)
+    y = tree_top + row * (node_h + gap_y)
+    return pygame.Rect(x, y, node_w, node_h)
 
 
 def draw_research(game: Game):
-    """Zeichnet den Forschungsbaum (Knoten + Prereq-Verbindungslinien), die
-    RFC-Anzeige und den RFC-Shop-Button. Knotenstatus (erforscht/verfügbar/
-    gesperrt) bestimmt Farbe und Beschriftung."""
-    RES_TOP = 42
+    """Zeichnet den Forschungsbaum im rechten Command-Panel inkl. animierter
+    Datenleitungen und Hover-Inspector am unteren Rand."""
+    rr = _noc_layout()["right_rect"]
+    mx, my = pygame.mouse.get_pos()
 
-    # RFC-Anzeige
-    rfc_str = f"RFC-Punkte: {game.rfc_points:.1f}  (+{game.rfc_rate:.2f}/s)"
-    text(screen, font_med, rfc_str, RFC_COL, LEFT_W + (W-LEFT_W)//2, RES_TOP+2, "midtop")
+    # RFC-Header-Zeile
+    hdr = pygame.Rect(rr.x + 12, rr.y + 46, rr.w - 24, 28)
+    draw_rect_border(screen, _mix(BORDER, RFC_COL, 0.4), hdr, fill=(18, 16, 34),
+                     radius=6, shadow=False, highlight=False)
+    text(screen, font_small, f"RFC-PUNKTE: {game.rfc_points:.1f}  (+{game.rfc_rate:.2f}/s)",
+         RFC_COL, hdr.x + 10, hdr.centery, "midleft")
+    text(screen, font_tiny, f"{len(game.research_done)}/{len(RESEARCH)} ERFORSCHT",
+         DIM, hdr.right - 10, hdr.centery, "midright")
 
-    # RFC-Shop-Button (oben rechts)
-    mxb, myb = pygame.mouse.get_pos()
-    sbtn = _rfc_shop_btn_rect()
-    hovs = sbtn.collidepoint(mxb, myb)
-    draw_rect_border(screen, RFC_COL if hovs else BORDER, sbtn,
-                     fill=PANEL_HL if hovs else PANEL, radius=8)
-    text(screen, font_small, "RFC-SHOP", WHITE if hovs else RFC_COL,
-         sbtn.centerx, sbtn.centery, "center")
-
-    clip = pygame.Rect(LEFT_W, RES_TOP+26, W-LEFT_W, H-RES_TOP-26)
-    screen.set_clip(clip)
-
-    # Verbindungslinien zuerst (unter den Nodes)
+    # Verbindungslinien (orthogonal + animierter Datenpuls bei abgeschlossenen Links)
+    t = pygame.time.get_ticks() / 1000.0
     id_to_rect = {r["id"]: _node_rect(r["pos"]) for r in RESEARCH}
-    for r in RESEARCH:
+    for idx, r in enumerate(RESEARCH):
         rect = id_to_rect[r["id"]]
         done = r["id"] in game.research_done
         for prereq in r["prereqs"]:
             pr = id_to_rect[prereq]
             p_done = prereq in game.research_done
-            col = BORDER_A if (done and p_done) else (BORDER if p_done else DIM)
-            sx = pr.centerx; sy = pr.bottom
-            ex = rect.centerx; ey = rect.top
-            mx = (sx+ex)//2;   my = (sy+ey)//2
-            pygame.draw.line(screen, col, (sx, sy), (mx, my), 2)
-            pygame.draw.line(screen, col, (mx, my), (ex, ey), 2)
+            col = CYAN_C if (done and p_done) else (_mix(BORDER, CYAN_C, 0.5) if p_done else (26, 36, 58))
+            sx, sy = pr.centerx, pr.bottom
+            ex, ey = rect.centerx, rect.top
+            my_mid = (sy + ey) // 2
+            pygame.draw.line(screen, col, (sx, sy), (sx, my_mid), 2)
+            pygame.draw.line(screen, col, (sx, my_mid), (ex, my_mid), 2)
+            pygame.draw.line(screen, col, (ex, my_mid), (ex, ey), 2)
+            if done and p_done:
+                u = (t * 0.9 + idx * 0.17) % 1.0
+                if u < 0.33:
+                    px, py = sx, int(sy + (my_mid - sy) * (u / 0.33))
+                elif u < 0.66:
+                    px, py = int(sx + (ex - sx) * ((u - 0.33) / 0.33)), my_mid
+                else:
+                    px, py = ex, int(my_mid + (ey - my_mid) * ((u - 0.66) / 0.34))
+                pygame.draw.circle(screen, WHITE, (px, py), 2)
 
-    # Nodes
+    # Knoten
+    hovered_r = None
     for r in RESEARCH:
-        rect  = _node_rect(r["pos"])
-        done  = r["id"] in game.research_done
+        rect = id_to_rect[r["id"]]
+        done = r["id"] in game.research_done
         avail = game.can_research(r["id"])
         prmet = game.prereqs_met(r["id"])
-        rcol  = r["col"]
+        rcol = r["col"]
+        hov = rect.collidepoint(mx, my)
+        if hov:
+            hovered_r = r
 
         if done:
-            fill = tuple(max(0, int(c*0.25)) for c in rcol)
+            fill = _shade(rcol, 0.20)
             border = rcol
         elif avail:
-            fill = PANEL_HL
-            border = rcol
+            fill = PANEL_HL if not hov else _shade(rcol, 0.26)
+            border = WHITE if hov else rcol
         elif prmet:
-            fill = PANEL
-            border = BORDER
+            fill = (11, 17, 30)
+            border = BORDER_A if hov else BORDER
         else:
-            fill = PANEL
-            border = (30, 40, 65)
+            fill = (8, 12, 22)
+            border = (26, 36, 56)
 
-        draw_rect_border(screen, border, rect, fill=fill, radius=8)
-
-        # Name
-        name_col = WHITE if (done or avail) else DIM
-        text(screen, font_small, r["name"], name_col, rect.x+8, rect.y+6)
-
-        # Effekt-Beschreibung
-        desc_col = rcol if done else (DIM if not prmet else WHITE)
-        text(screen, font_tiny, r["desc"], desc_col, rect.x+8, rect.y+26)
-
-        # Kosten / Status
-        if done:
-            text(screen, font_tiny, "[ ERFORSCHT ]", rcol, rect.x+8, rect.y+48)
-        elif avail:
-            text(screen, font_tiny, f"Kosten: {r['cost']} RFC  [ KLICKEN ]", GOLD, rect.x+8, rect.y+48)
-        elif prmet:
-            text(screen, font_tiny, f"Kosten: {r['cost']} RFC  (zu wenig RFC)", DIM, rect.x+8, rect.y+48)
-        else:
-            reqs = ", ".join(r["prereqs"])
-            text(screen, font_tiny, f"Benoetigt: {reqs}", (50,60,90), rect.x+8, rect.y+48)
-
-        # Tier-Label (kleine Ecke)
+        draw_rect_border(screen, border, rect, fill=fill, radius=6, shadow=False, highlight=False)
+        text(screen, font_small, r["name"], WHITE if (done or avail) else DIM, rect.x + 7, rect.y + 5)
         tier = r["pos"][1] + 1
-        text(screen, font_tiny, f"T{tier}", (50,70,110), rect.right-22, rect.y+4)
+        text(screen, font_tiny, f"T{tier}", INK_MUTE, rect.right - 6, rect.y + 5, "topright")
 
-    screen.set_clip(None)
+        # Kompakte Effekt-Zeile
+        desc_s = r["desc"]
+        if len(desc_s) > 22:
+            desc_s = desc_s[:21] + "…"
+        text(screen, font_tiny, desc_s, rcol if done else (WHITE if prmet else INK_MUTE),
+             rect.x + 7, rect.y + 25)
+
+        if done:
+            text(screen, font_tiny, "✓ ERFORSCHT", rcol, rect.x + 7, rect.bottom - 18)
+        elif avail:
+            text(screen, font_tiny, f"{r['cost']} RFC  [KLICK]", GOLD, rect.x + 7, rect.bottom - 18)
+        elif prmet:
+            text(screen, font_tiny, f"{r['cost']} RFC", DIM, rect.x + 7, rect.bottom - 18)
+        else:
+            text(screen, font_tiny, "GESPERRT", INK_MUTE, rect.x + 7, rect.bottom - 18)
+
+    # Hover-Inspector unten im Panel
+    insp = pygame.Rect(rr.x + 12, rr.bottom - 58, rr.w - 24, 48)
+    draw_rect_border(screen, hovered_r["col"] if hovered_r else BORDER, insp,
+                     fill=(9, 14, 26), radius=6, shadow=False, highlight=False)
+    if hovered_r:
+        reqs = ", ".join(hovered_r["prereqs"]) if hovered_r["prereqs"] else "Keine"
+        text(screen, font_small, f"{hovered_r['name']} — {hovered_r['desc']}",
+             WHITE, insp.x + 10, insp.y + 6)
+        text(screen, font_tiny, f"Kosten: {hovered_r['cost']} RFC  ·  Voraussetzung: {reqs}",
+             DIM, insp.x + 10, insp.y + 27)
+    else:
+        text(screen, font_tiny, "Bewege die Maus über einen Forschungs-Knoten für Details & Voraussetzungen.",
+             DIM, insp.centerx, insp.centery, "center")
+
+    for f in game.floats:      f.draw(screen)
+    for p in game.net_packets: p.draw(screen)
+
+
+# ── Inline RFC-Shop-Tab ───────────────────────────────────────────────
+
+def _rfc_tab_row_rects():
+    rr = _noc_layout()["right_rect"]
+    rows = []
+    y = rr.y + 92
+    for _ in RFC_SHOP:
+        card = pygame.Rect(rr.x + 12, y, rr.w - 24, 92)
+        buy = pygame.Rect(card.right - 122, card.y + 24, 110, 44)
+        rows.append((card, buy))
+        y += 104
+    return rows
+
+
+def draw_rfc_tab(game: Game):
+    """Zeichnet den wiederholbaren RFC-Shop direkt inline im Command-Panel."""
+    rr = _noc_layout()["right_rect"]
+    mx, my = pygame.mouse.get_pos()
+
+    hdr = pygame.Rect(rr.x + 12, rr.y + 46, rr.w - 24, 34)
+    draw_rect_border(screen, _mix(BORDER, RFC_COL, 0.5), hdr, fill=(20, 16, 36),
+                     radius=6, shadow=False, highlight=False)
+    text(screen, font_small, f"RFC-GUTHABEN: {game.rfc_points:.1f}  (+{game.rfc_rate:.2f}/s)",
+         RFC_COL, hdr.x + 12, hdr.centery, "midleft")
+    text(screen, font_tiny, "ÜBERLEBT PRESTIGE", GOLD, hdr.right - 12, hdr.centery, "midright")
+
+    for item, (card, buy) in zip(RFC_SHOP, _rfc_tab_row_rects()):
+        lvl = game.rfc_upgrades.get(item["id"], 0)
+        cost = game.rfc_upgrade_cost(item["id"])
+        can = game.rfc_points >= cost
+        hov = buy.collidepoint(mx, my)
+
+        draw_rect_border(screen, item["col"] if can else BORDER, card,
+                         fill=PANEL_HL if can else (10, 16, 28), radius=8,
+                         shadow=False, highlight=False)
+        text(screen, font_med, item["name"], WHITE, card.x + 14, card.y + 10)
+        text(screen, font_tiny, item["desc"], DIM, card.x + 14, card.y + 38)
+        text(screen, font_small, f"Stufe {lvl}", item["col"], card.x + 14, card.y + 60)
+
+        if can and hov:
+            draw_glow_border(screen, item["col"], buy, radius=6, intensity=75)
+        draw_rect_border(screen, item["col"] if can else BORDER, buy,
+                         fill=_shade(item["col"], 0.25) if can else PANEL, radius=6,
+                         shadow=False, highlight=False)
+        text(screen, font_small, f"{cost} RFC", WHITE if can else DIM, buy.centerx, buy.centery - 8, "center")
+        text(screen, font_tiny, "KAUFEN" if can else "zu wenig",
+             item["col"] if can else INK_MUTE, buy.centerx, buy.centery + 9, "center")
+
+    for f in game.floats:      f.draw(screen)
+    for p in game.net_packets: p.draw(screen)
+
+
+# ── Inline Stats- & Achievements-Tab ──────────────────────────────────
+
+def draw_stats_tab(game: Game):
+    """Zeichnet Telemetrie-Statistiken und Achievements direkt inline im Command-Panel."""
+    rr = _noc_layout()["right_rect"]
+    tiers = sum(1 for u in UPGRADES if game.owned.get(u["id"], 0) > 0)
+
+    # Kompaktes 2-Spalten-Telemetrie-Grid oben
+    grid_rect = pygame.Rect(rr.x + 12, rr.y + 48, rr.w - 24, 152)
+    draw_rect_border(screen, BORDER, grid_rect, fill=(9, 14, 26), radius=7, shadow=False, highlight=False)
+    text(screen, font_tiny, "TELEMETRY SUMMARY", CYAN_C, grid_rect.x + 10, grid_rect.y + 7)
+    stats = [
+        ("Gesamt-Pakete", fmt(game.total_packets)),
+        ("Manuelle Klicks", fmt(game.total_clicks)),
+        ("Handshakes", f"{game.hs_success} (x{game.best_combo})"),
+        ("Events erlebt", str(game.events_seen)),
+        ("Minispiele", str(game.minigames_won)),
+        ("Prestige", f"{game.prestige}x (x{fmt(game.prestige_mult)})"),
+        ("Forschungen", f"{len(game.research_done)}/{len(RESEARCH)}"),
+        ("Tiers / Zeit", f"{tiers}/{len(UPGRADES)} · {fmt_dur(game.play_secs)}"),
+    ]
+    col_w = (grid_rect.w - 28) // 2
+    for idx, (lbl, val) in enumerate(stats):
+        c = idx % 2
+        row = idx // 2
+        sx = grid_rect.x + 10 + c * (col_w + 8)
+        sy = grid_rect.y + 28 + row * 29
+        text(screen, font_tiny, lbl, DIM, sx, sy)
+        text(screen, font_small, val, WHITE, sx + col_w, sy - 1, "topright")
+
+    # Achievements-Liste darunter
+    ach_rect = pygame.Rect(rr.x + 12, grid_rect.bottom + 10, rr.w - 24, rr.bottom - grid_rect.bottom - 20)
+    draw_rect_border(screen, BORDER, ach_rect, fill=(9, 14, 26), radius=7, shadow=False, highlight=False)
+    done = len(game.achievements)
+    text(screen, font_tiny, f"ACHIEVEMENTS  //  {done}/{len(ACHIEVEMENTS)} UNLOCKED",
+         GOLD, ach_rect.x + 10, ach_rect.y + 7)
+
+    inner_top = ach_rect.y + 28
+    avail_h = ach_rect.bottom - 8 - inner_top
+    row_h = max(24, avail_h / max(1, len(ACHIEVEMENTS)))
+    for i, a in enumerate(ACHIEVEMENTS):
+        ry = inner_top + int(i * row_h)
+        unlocked = a["id"] in game.achievements
+        mark = "✓" if unlocked else "·"
+        col = a["col"] if unlocked else DIM
+        text(screen, font_tiny, f"{mark} {a['name']}", col, ach_rect.x + 10, ry)
+        text(screen, font_tiny, a["desc"], DIM if unlocked else INK_MUTE,
+             ach_rect.right - 10, ry, "topright")
 
     for f in game.floats:      f.draw(screen)
     for p in game.net_packets: p.draw(screen)
@@ -3025,15 +3631,26 @@ def draw_research(game: Game):
 # ── Klick-Handler ─────────────────────────────────────────────────────
 
 def shop_click(game: Game, mx, my):
-    ITEM_H, SHOP_TOP = 92, 48
-    SHOP_X = LEFT_W + 8
-    SHOP_W = W - LEFT_W - 16
+    # Bulk-Buy-Buttons prüfen
+    for val, _, r in _bulk_btn_rects():
+        if r.collidepoint(mx, my):
+            game.buy_mode = val
+            play_sfx('click')
+            return
+
+    item_h, shop_top, shop_x, shop_w, shop_bot = _shop_geometry()
+    if my < shop_top or my > shop_bot:
+        return
+    scroll_px = int(game.shop_scroll)
     for i, upg in enumerate(UPGRADES):
-        iy = SHOP_TOP + i*ITEM_H - game.shop_scroll
-        if iy+ITEM_H < SHOP_TOP or iy > H: continue
-        btn_w = 110
-        btn_x = SHOP_X + SHOP_W - btn_w - 10
-        if btn_x <= mx <= btn_x+btn_w and iy+24 <= my <= iy+68:
+        iy = shop_top + i * item_h - scroll_px
+        if iy + item_h < shop_top or iy > shop_bot:
+            continue
+        card_rect = pygame.Rect(shop_x, iy + 2, shop_w - 6, item_h - 6)
+        btn_w = 104
+        btn_x = card_rect.right - btn_w - 8
+        btn_rect = pygame.Rect(btn_x, card_rect.y + 28, btn_w, 34)
+        if btn_rect.collidepoint(mx, my):
             uid = upg["id"]
             if game.needs_challenge(uid):
                 if not game.is_challenge_available(uid):
@@ -3043,15 +3660,12 @@ def shop_click(game: Game, mx, my):
                 else:
                     game.start_minigame(uid)
             else:
-                if not game.buy_upgrade(uid):
+                if not game.buy_upgrade_bulk(uid):
                     play_sfx('error')
+            return
 
 
 def research_click(game: Game, mx, my):
-    if _rfc_shop_btn_rect().collidepoint(mx, my):
-        game.show_rfc_shop = True
-        play_sfx('click')
-        return
     for r in RESEARCH:
         rect = _node_rect(r["pos"])
         if rect.collidepoint(mx, my):
@@ -3060,11 +3674,17 @@ def research_click(game: Game, mx, my):
             return
 
 
+def rfc_tab_click(game: Game, mx, my):
+    for item, (_, buy) in zip(RFC_SHOP, _rfc_tab_row_rects()):
+        if buy.collidepoint(mx, my):
+            if not game.buy_rfc_upgrade(item["id"]):
+                play_sfx('error')
+            return
+
+
 def prestige_click(game: Game, mx, my) -> bool:
-    PB_W, PB_H = 216, 70
-    px = 10
-    py = H - PB_H - 10
-    if px <= mx <= px + PB_W and py <= my <= py + PB_H:
+    pr = _noc_layout()["prestige_rect"]
+    if pr.collidepoint(mx, my):
         if game.total_packets >= 1_000_000_000:
             if game.confirm_prestige:
                 game.do_prestige()
@@ -5096,9 +5716,9 @@ def main():
                         game.state = "exit_confirm"
                 if event.key == pygame.K_SPACE and game.state == "playing":
                     if game.minigame is None:
-                        mx, my = pygame.mouse.get_pos()
-                        if mx < LEFT_W:
-                            game.click(mx, my)
+                        lay = _noc_layout()
+                        cx, cy = lay["target_center"]
+                        game.click(cx, cy)
 
                 if game.state == "playing" and game.minigame is not None:
                     mg_type = game.minigame.get("type")
@@ -5131,7 +5751,8 @@ def main():
 
             if event.type == pygame.MOUSEWHEEL and game.state == "playing":
                 if game.tab == "upgrades":
-                    game.shop_scroll = min(max_scroll_shop, max(0, game.shop_scroll - event.y * 40))
+                    max_sc = _max_shop_scroll()
+                    game.shop_scroll_target = min(max_sc, max(0.0, game.shop_scroll_target - event.y * 54))
 
             if event.type == pygame.MOUSEMOTION and game.state == "playing":
                 if game.minigame is not None:
@@ -5145,12 +5766,6 @@ def main():
                 mx, my = event.pos
                 if event.button == 1:
                     # Linksklick-Routing — Reihenfolge = Priorität (oben gewinnt):
-                    # 1) Nicht-Spielzustände (Menüs) fangen alles ab.
-                    # 2) In "playing" haben modale Overlays Vorrang vor dem Spielfeld
-                    #    (Debug → Offline → RFC-Shop → Event-Wahl → Intro/RFC-Intro
-                    #    → Minispiel), jeweils mit `continue`, wenn konsumiert.
-                    # 3) Erst danach Spielfeld-Klicks (DDoS, Handshake, Tabs, Shop …).
-                    # Neues Popup: hier an passender Stelle (vor dem Spielfeld) einklinken.
                     if game.state == "exit_confirm":
                         exit_confirm_click(game, mx, my)
                         continue
@@ -5167,27 +5782,21 @@ def main():
                     if debug_click(game, mx, my):
                         continue
 
-                    # Offline-Progress-Popup blockt alle anderen Klicks
                     if offline_click(game, mx, my):
                         continue
 
-                    # RFC-Shop-Modal blockt alle anderen Klicks
                     if rfc_shop_click(game, mx, my):
                         continue
 
-                    # Event-Entscheidung blockt alle anderen Klicks
                     if event_choice_click(game, mx, my):
                         continue
 
-                    # Einführungs-Popup blockt alle anderen Klicks
                     if intro_click(game, mx, my):
                         continue
 
-                    # RFC-Intro-Popup blockt alle anderen Klicks
                     if rfc_intro_click(game, mx, my):
                         continue
 
-                    # Aktives Minigame fängt alle Klicks ab
                     if game.minigame is not None:
                         minigame_click(game, mx, my)
                         continue
@@ -5196,57 +5805,58 @@ def main():
                     for p in game.ddos_packets:
                         if math.hypot(mx - p.x, my - p.y) < p.radius + 5:
                             game.ddos_packets.remove(p)
-                            game.event_until -= 1500  # Reduziere Event-Dauer um 1.5s
+                            game.event_until -= 1500
                             game.floats.append(FloatingText(mx, my, "Filtered!", GREEN_C))
                             play_sfx('click')
                             hit_ddos = True
                             break
-
                     if hit_ddos:
+                        continue
+
+                    # Top-Bar Quick-Buttons ([MUS], [SFX], [MENU])
+                    if top_bar_click(game, mx, my):
                         continue
 
                     # TCP-Handshake: Hit-Test auf fliegendes Paket
                     if game.try_hs_click(mx, my):
                         continue
 
-                    # Stats/Achievement-Screen öffnen
-                    if _stats_btn_rect().collidepoint(mx, my):
-                        game.prev_state = "playing"
-                        game.state = "stats"
-                        play_sfx("click")
-                        continue
-
-                    # Tab-Wechsel
-                    for tid, rect in TAB_RECTS.items():
+                    # Tab-Wechsel im rechten Command-Panel
+                    tabs = _tab_rects()
+                    for tid, rect in tabs.items():
                         if rect.collidepoint(mx, my):
-                            if tid == "research" and not game.rfc_unlocked:
+                            if tid in ("research", "rfc_shop") and not game.rfc_unlocked:
                                 play_sfx('error')
                             else:
                                 game.tab = tid
                                 game.confirm_prestige = False
+                                play_sfx('click')
                             break
                     else:
-                        if mx < LEFT_W:
-                            if prestige_click(game, mx, my):
-                                pass  # prestige_click handles confirmation logic internally
-                            else:
-                                game.confirm_prestige = False
-                                cx, cy = LEFT_W//2, 335
-                                if math.hypot(mx-cx, my-cy) < 112:
-                                    game.click(mx, my)
-                        else:
+                        lay = _noc_layout()
+                        if lay["right_rect"].collidepoint(mx, my):
                             game.confirm_prestige = False
                             if game.tab == "upgrades":
                                 shop_click(game, mx, my)
-                            else:
+                            elif game.tab == "research":
                                 research_click(game, mx, my)
+                            elif game.tab == "rfc_shop":
+                                rfc_tab_click(game, mx, my)
+                        elif prestige_click(game, mx, my):
+                            pass
+                        else:
+                            game.confirm_prestige = False
+                            cx, cy = lay["target_center"]
+                            hit_r = lay["target_radius"] + 16
+                            if math.hypot(mx - cx, my - cy) <= hit_r:
+                                game.click(mx, my)
 
                 if event.button == 4 and game.state == "playing":
                     if game.tab == "upgrades":
-                        game.shop_scroll = max(0, game.shop_scroll - 40)
+                        game.shop_scroll_target = max(0.0, game.shop_scroll_target - 54)
                 if event.button == 5 and game.state == "playing":
                     if game.tab == "upgrades":
-                        game.shop_scroll = min(max_scroll_shop, game.shop_scroll + 40)
+                        game.shop_scroll_target = min(_max_shop_scroll(), game.shop_scroll_target + 54)
 
         if game.state == "playing":
             game.update(dt)
@@ -5258,8 +5868,12 @@ def main():
 
             if game.tab == "upgrades":
                 draw_shop(game)
-            else:
+            elif game.tab == "research":
                 draw_research(game)
+            elif game.tab == "rfc_shop":
+                draw_rfc_tab(game)
+            else:
+                draw_stats_tab(game)
 
             for p in game.ddos_packets:
                 p.draw(screen)

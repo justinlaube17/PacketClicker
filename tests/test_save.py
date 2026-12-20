@@ -1,6 +1,8 @@
 """Tests für Save-Versionierung, Migration und Save/Load-Roundtrip."""
 import json
+
 import pytest
+
 import packet_clicker as pc
 
 

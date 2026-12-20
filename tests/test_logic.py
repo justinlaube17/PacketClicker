@@ -1,5 +1,6 @@
 """Tests für die reine Spiel-Logik (Preise, Pakete/s, Klickkraft, Prestige)."""
 import pytest
+
 import packet_clicker as pc
 
 

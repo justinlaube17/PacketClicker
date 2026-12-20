@@ -5,3 +5,7 @@ dist/
 build/
 *.spec
 packet_save.json
+packet_save.json.*
+.pytest_cache/
+.ruff_cache/
+.venv/

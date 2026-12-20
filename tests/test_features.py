@@ -1,7 +1,9 @@
 """Tests für Offline-Progress, Achievements und Stat-Persistenz (Phase 1)."""
 import json
 import time
+
 import pytest
+
 import packet_clicker as pc
 
 

@@ -1,5 +1,6 @@
 """Tests für den RFC-Shop (wiederholbare, skalierende Upgrades)."""
 import pytest
+
 import packet_clicker as pc
 
 
@@ -63,3 +64,5 @@ def test_rfc_shop_renders(game):
     # Klick auf erste Kauf-Schaltfläche kauft Stufe 1
     pc.rfc_shop_click(game, rows[0].centerx, rows[0].centery)
     assert game.rfc_upgrades.get(pc.RFC_SHOP[0]["id"], 0) == 1
+    pc.rfc_shop_click(game, *close.center)
+    assert not game.show_rfc_shop

@@ -1,0 +1,29 @@
+Packet Clicker
+
+Musik
+
+„Going Undercover“ aus „Retro Synthwave Loops“ von Tomasz Kucza (Magnesus)
+https://magnesus.com
+https://opengameart.org/content/retro-synthwave-loops
+Creative Commons Namensnennung 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Im Spiel läuft die vorhandene Datei bgm.ogg in einer Schleife.
+
+Packet_Clicker.mp3 ist die bisherige Titelmusik aus dem Projekt.
+Die Soundeffekte werden direkt in packet_audio.py synthetisiert.
+
+Illustrationen und Karte
+
+Die Titelansicht, der Paketwürfel und die Gerätegrafiken wurden mit dem
+integrierten ImageGen für dieses Spiel erstellt. Details stehen in ARTWORK.md.
+Logo, Schaltflächen, Symbole, Lichteffekte und Animationen zeichnet das Spiel.
+
+Küstenlinien nach Natural Earth, Land 1:110m. Aufbereitet und gerundet,
+ohne Antarktis. Die Verbindungen und Positionen der Netzknoten sind schematisch.
+https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/
+https://www.naturalearthdata.com/about/terms-of-use/
+
+Schriften
+
+DejaVu Sans und DejaVu Sans Bold. Die vollständigen Hinweise der
+Schriftdateien stehen in FONT_LICENSE.txt.

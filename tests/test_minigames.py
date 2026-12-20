@@ -1,5 +1,6 @@
 """Tests für die neuen höheren-Tier-Minigames (DNS Resolver, Load Balancer)."""
 import pytest
+
 import packet_clicker as pc
 
 
